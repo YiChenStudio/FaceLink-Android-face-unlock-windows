@@ -1,0 +1,94 @@
+﻿using System;
+using System.IO;
+using System.Text;
+using System.Diagnostics;
+using System.Threading;
+using System.ServiceProcess;
+using System.Security.Principal;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+class EnvironmentCheck:ServiceBase {
+ const string NameTag="FaceLinkEnvTest";
+ static readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),NameTag);
+ static readonly string report=Path.Combine(folder,"probe.log");
+ static readonly string app=Path.Combine(folder,"Probe.exe");
+ static readonly object gate=new object();
+ static void Log(string value){lock(gate){using(var fs=new FileStream(report,FileMode.Append,FileAccess.Write,FileShare.ReadWrite))using(var writer=new StreamWriter(fs))writer.WriteLine(DateTime.Now.ToString("HH:mm:ss.fff")+" "+value);}}
+ [DllImport("kernel32.dll")]static extern uint WTSGetActiveConsoleSessionId();
+ [DllImport("bthprops.cpl",SetLastError=true)]static extern IntPtr BluetoothFindFirstRadio(ref int param,out IntPtr handle);
+ [DllImport("bthprops.cpl")]static extern bool BluetoothFindRadioClose(IntPtr find);
+ [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr handle);
+ public EnvironmentCheck(){ServiceName=NameTag;AutoLog=false;CanHandleSessionChangeEvent=true;CanStop=true;}
+ protected override void OnStart(string[] args){
+  Log("RUN session="+Process.GetCurrentProcess().SessionId+" LocalService="+WindowsIdentity.GetCurrent().User.IsWellKnown(WellKnownSidType.LocalServiceSid)+" interactive="+Environment.UserInteractive+" console="+WTSGetActiveConsoleSessionId());
+  int sz=4;IntPtr radio;
+  try{
+   IntPtr h=BluetoothFindFirstRadio(ref sz,out radio);
+   if(h==IntPtr.Zero)Log("RADIO unavailable "+Marshal.GetLastWin32Error());
+   else{Log("RADIO visible");CloseHandle(radio);BluetoothFindRadioClose(h);}
+  }catch(Exception e){Log("RADIO "+e.GetType().Name);}
+  try{
+   byte[] x=ProtectedData.Unprotect(Convert.FromBase64String("SAMPLE_BLOB"),null,DataProtectionScope.CurrentUser);
+   Log("User DPAPI readable");Array.Clear(x,0,x.Length);
+  }catch(CryptographicException){Log("User DPAPI unavailable");}
+  Log("READY");
+  new Thread(()=>{Thread.Sleep(150000);Stop();}){IsBackground=true}.Start();
+ }
+ protected override void OnSessionChange(SessionChangeDescription d){Log("EVENT "+d.Reason+" session="+d.SessionId);}
+ protected override void OnStop(){Log("STOP");}
+ static void Sc(string args){
+  using(var p=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"sc.exe"),args){UseShellExecute=false,CreateNoWindow=true})){
+   p.WaitForExit();if(p.ExitCode!=0)throw new Exception("SC "+p.ExitCode);
+  }
+ }
+ static bool HasLogin(){
+  bool seen=false;
+  foreach(var p in Process.GetProcessesByName("LogonUI"))using(p){try{if(p.SessionId==WTSGetActiveConsoleSessionId())seen=true;}catch(InvalidOperationException){}}
+  return seen;
+ }
+ static int Check(){
+  if(Directory.Exists(folder))return 21;
+  Directory.CreateDirectory(folder);
+  bool created=false;
+  try{
+   File.Copy(typeof(EnvironmentCheck).Assembly.Location,app,false);
+   File.WriteAllText(report,"");
+   var acl=File.GetAccessControl(report);
+   acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalServiceSid,null),FileSystemRights.Write|FileSystemRights.Read,AccessControlType.Allow));
+   File.SetAccessControl(report,acl);
+   Sc("create "+NameTag+" binPath= "+(char)34+(char)92+(char)34+app+(char)92+(char)34+(char)34+" start= demand obj= "+(char)34+"NT AUTHORITY\\LocalService"+(char)34);
+   created=true;
+   using(var svc=new ServiceController(NameTag)){
+    svc.Start();svc.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(12));
+    bool last=false;
+    for(int i=0;i<480;i++){
+     bool current=HasLogin();
+     if(current!=last){Log("LogonUI activeConsole="+current);last=current;}
+     Thread.Sleep(250);
+     try{if(File.ReadAllText(report).Contains("SessionUnlock"))break;}catch(IOException){}
+    }
+   }
+   return 0;
+  }catch(Exception e){Log("ERROR "+e.Message);return 22;}
+  finally{
+   if(created){
+    try{using(var svc=new ServiceController(NameTag)){
+     if(svc.Status==ServiceControllerStatus.Running)svc.Stop();
+     svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(12));
+    }}finally{Sc("delete "+NameTag);}
+   }
+   for(int i=0;i<30;i++){try{File.Delete(app);break;}catch(IOException){Thread.Sleep(200);}}
+   Log("CLEAN service="+created);
+   Thread.Sleep(6000);
+   File.Delete(report);Directory.Delete(folder,false);
+  }
+ }
+ static int Main(string[] args){
+  if(args.Length==1&&args[0]=="--check"){
+   try{return Check();}catch{return 23;}
+  }
+  ServiceBase.Run(new EnvironmentCheck());return 0;
+ }
+}
+

@@ -1,0 +1,77 @@
+﻿using System.ServiceProcess;
+using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.Principal;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Security.AccessControl;
+using System.Diagnostics;
+
+partial class EnvironmentCheck {
+ readonly object state=new object();
+ volatile bool quitting;
+ int lockedSession=-1;
+ long armed;
+ int epoch;
+ bool attempted;
+ readonly Stopwatch ticks=Stopwatch.StartNew();
+ const string clientSid="USER_SID";
+ const string publicCert="CERTIFICATE_DATA";
+ protected override void OnSessionChange(SessionChangeDescription d){
+  lock(state){
+   Log("EVENT "+d.Reason+" session="+d.SessionId);
+   if(d.Reason==SessionChangeReason.SessionLock&&d.SessionId==WTSGetActiveConsoleSessionId()){
+    epoch++;lockedSession=d.SessionId;armed=ticks.ElapsedMilliseconds+4500;attempted=false;
+   }else if(d.SessionId==lockedSession){
+    epoch++;lockedSession=-1;
+   }
+  }
+ }
+ protected override void OnStop(){quitting=true;Log("STOP");}
+ void Listen(){
+  var acl=new PipeSecurity();
+  acl.SetAccessRuleProtection(true,false);
+  acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid,null),PipeAccessRights.FullControl,AccessControlType.Deny));
+  acl.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,PipeAccessRights.FullControl,AccessControlType.Allow));
+  acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(clientSid),PipeAccessRights.ReadWrite|PipeAccessRights.Synchronize,AccessControlType.Allow));
+  while(!quitting){
+   try{
+    using(var pipe=new NamedPipeServerStream(Bridge.Name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,2048,2048,acl)){
+     Log("PIPE READY");
+     var wait=pipe.BeginWaitForConnection(null,null);
+     while(!wait.AsyncWaitHandle.WaitOne(250)&&!quitting){}
+     if(quitting)return;
+     pipe.EndWaitForConnection(wait);
+     uint sid;
+     if(!Bridge.GetNamedPipeClientSessionId(pipe.SafePipeHandle,out sid)||sid!=WTSGetActiveConsoleSessionId())continue;
+     string cmd=Bridge.Read(pipe,2000);
+     if(cmd=="CHECK"){Log("IPC CHECK session="+sid);Bridge.Send(pipe,"READY");continue;}
+     int generation;
+     lock(state){
+      if(cmd!="VERIFY"||sid!=lockedSession||attempted||ticks.ElapsedMilliseconds<armed){
+       Log("BLOCKED state");Bridge.Send(pipe,"DENIED");continue;
+      }
+      attempted=true;generation=epoch;
+     }
+     byte[] nonce=PhoneProof.Challenge();
+     long end=ticks.ElapsedMilliseconds+10000;
+     Log("CHALLENGE issued session="+sid);
+     Bridge.Send(pipe,Convert.ToBase64String(nonce));
+     string packet=Bridge.Read(pipe,10000);
+     string result=Bridge.Verify(Convert.FromBase64String(publicCert),nonce,packet);
+     lock(state){
+      if(quitting||generation!=epoch||sid!=lockedSession||sid!=WTSGetActiveConsoleSessionId()||ticks.ElapsedMilliseconds>end){
+       Log("STALE");Bridge.Send(pipe,"DENIED");continue;
+      }
+      var check=new LoginProbe((int)sid,clientSid,epoch,end);
+      string verdict=check.Finish((int)sid,clientSid,epoch,true,ticks.ElapsedMilliseconds,result);
+      Log("SIGNED_OK "+verdict+" elapsed="+(ticks.ElapsedMilliseconds-end+10000)+"ms | NO_CREDENTIAL");
+      Bridge.Send(pipe,verdict);
+     }
+    }
+   }catch(Exception e){if(!quitting){Log("PIPE ERROR "+e.GetType().Name+" "+e.HResult);Thread.Sleep(300);}}
+  }
+ }
+}
+
