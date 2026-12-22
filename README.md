@@ -1,83 +1,88 @@
 # FaceLink
 
-让闲置的旧安卓手机变废为宝，用前置摄像头为 Windows 实现静默人脸解锁。
+**English** · [简体中文](README.zh-CN.md)
 
-我用小米 MIX 2S（Android 10、MIUI 12.5）和自己的 Windows 电脑**跑通了从锁屏到自动解锁的全流程**。回到电脑前，动一下鼠标，看向手机，识别通过后电脑就会自动解锁。手机可以一直息屏，日常使用只需蓝牙连接。
+Give an old Android phone a second life as a hands-free way to unlock your Windows PC. FaceLink uses the phone’s front camera to recognize you over Bluetooth. The phone screen can stay off.
 
-> **仅供实验。** 0.7 没有活体检测，照片或视频可能解锁电脑。Windows 端会在本机加密保存登录密码。建议只在隔离测试机上使用，并保留原有 PIN 或密码登录方式。
+I tested **the full flow from a locked desktop to automatic unlock** on my Windows PC with a Xiaomi MIX 2S running Android 10 and MIUI 12.5. When I return to my desk, I move the mouse and look at the phone. Once it recognizes me, Windows unlocks.
 
-## 怎么用
+> **Experimental use only.** FaceLink 0.7 has no liveness detection. A photo or video could unlock your PC. The Windows component stores an encrypted copy of your sign-in password locally. Use an isolated test PC and keep your PIN or password available.
 
-[下载 Windows 和 Android 安装包 · v0.7.3 预发布版](https://github.com/YiChenStudio/FaceLink-0.7/releases/tag/v0.7.3)
+## Getting started
 
-实测跑通的是我的个人版本。公开版改用了独立的安卓包名和首次绑定流程，尚未在全新设备上完成端到端验证。
+[Download the Windows and Android installers · v0.7.3 prerelease](https://github.com/YiChenStudio/FaceLink-0.7/releases/tag/v0.7.3)
 
-### 1. 设置手机
+I tested my personal build end to end. The public build uses a separate Android package and a new pairing flow. It still needs a full test on a fresh Windows and Android setup.
 
-1. 在系统蓝牙设置中把手机和电脑配对。手机安装 ARM64 版 APK（Android 8 及以上），打开 FaceLink 并允许使用相机。
-2. 点「选择已配对的电脑」，选中你的电脑。把手机固定在显示器旁，前摄对准自己，点「录入本人人脸」，再用「本机比对」确认能识别。
-3. 点「导出设备公开证书」，将 FaceLink-public.cer 复制到电脑，然后点「启动蓝牙服务」。
+### 1. Set up your phone
 
-### 2. 设置电脑
+1. Pair the phone and PC in Bluetooth settings. Install the ARM64 APK on your phone (Android 8 or later), open FaceLink, and grant camera access when prompted.
+2. Tap **Choose a paired PC** (选择已配对的电脑) and select your computer. Mount the phone next to your monitor with its front camera facing you.
+3. Tap **Enroll my face** (录入本人人脸), then **Test on this phone** (本机比对) to check that it recognizes you.
+4. Tap **Export public certificate** (导出设备公开证书). Copy `FaceLink-public.cer` to the PC, then tap **Start Bluetooth service** (启动蓝牙服务).
 
-1. 在 Windows 10/11 x64 上，用当前登录的管理员账户运行安装包，选择刚复制的 .cer 文件。
-2. 输入手机应用显示的 **16 位设备公钥指纹** 和 **手机的蓝牙地址**。手机地址通常在「设置 → 关于手机 → 状态信息」中，应用里选中电脑后显示的是电脑地址。
-3. 在本机 PowerShell 窗口输入当前 Windows 账号。微软账户填邮箱，本地账户填用户名。按提示输入两次 Windows **密码**，这里不能填 PIN。安装器只核对账号和两次输入是否一致，不验证密码能否登录。
-4. 确认系统托盘里的 FaceLink 显示蓝牙已连接。如果没有勾选自启动，从开始菜单打开「FaceLink 监听器」。
+### 2. Set up your PC
 
-### 3. 试一次锁屏解锁
+1. On Windows 10 or 11 (x64), run the installer using the administrator account you’re signed in to. Select the `.cer` file you copied from the phone.
+2. Enter the **16-character fingerprint** shown in FaceLink and **your phone’s Bluetooth address**. Look under **Settings → About phone → Status** for the phone’s address. The address shown next to the selected PC in FaceLink belongs to the PC.
+3. In the local PowerShell window, enter your Microsoft account email or local Windows username. Enter your Windows **password** twice. A PIN won’t work here. The installer checks that the account matches the signed-in user and that both password entries match. It doesn’t test whether Windows accepts the password.
+4. Check the FaceLink icon in the system tray for a Bluetooth connection. If you left automatic startup off, open **FaceLink Watcher** (FaceLink 监听器) from the Start menu.
 
-按 **Win + L** 锁屏，等 **5 秒**，再移动鼠标或按一下空格，看向手机前摄。手机每轮最多比对 4 次，成功后电脑自动解锁。
+### 3. Try unlocking Windows
 
-如果第一轮失败，等失败提示结束 **3 秒**，再移动鼠标或按键即可重试一轮。仍然失败时，用原来的 PIN 或密码登录。电脑重启后的首次登录仍需手动完成。
+Press **Win + L**, wait **5 seconds**, then move the mouse or press Space and look at the phone’s front camera. The phone tries up to four times in one round. Windows unlocks on a successful match.
 
-## 安装前须知
+If the first round fails, wait **3 seconds** after the failure alert ends, then move the mouse or press a key to start one more round. If that fails too, sign in with your PIN or password. The first sign-in after restarting the PC is still manual.
 
-- Windows 安装器和登录 DLL 未做发布者签名，系统策略可能阻止使用。请勿关闭系统防护。
-- 安装器会注册 Windows Credential Provider。识别成功后，登录组件会自动向 Windows 提交本机保存的密码。密码通过计算机范围的 DPAPI 加密，保存在 C:\ProgramData\FaceLink，访问权限限于管理员和 SYSTEM。拥有本机管理员权限的人可能获取密码。
-- 如果装过旧版，请先停止旧版蓝牙服务，不要直接覆盖旧版 Windows 登录组件。公开版安卓应用需要重新录入人脸并绑定电脑。
+## Before you install
 
-### 重新配置和卸载
+- The Windows installer and sign-in DLL are unsigned. Windows security policies may block them. Keep your security protections enabled.
+- The installer registers a Windows Credential Provider. After a successful match, it submits the saved password to Windows. FaceLink encrypts the password with machine-scoped DPAPI and stores it in `C:\ProgramData\FaceLink`. File access is restricted to administrators and SYSTEM. A local administrator may be able to recover the password.
+- If you used an earlier build, stop its Bluetooth service first. Avoid installing over an older Windows sign-in component. You’ll need to enroll your face and pair the PC again in the public Android app.
 
-更换手机或重装后密钥变化时，退出托盘监听器，重新运行同版安装包完成绑定和账号确认。若遇到问题，先通过 Windows 登录选项使用原有 PIN 或密码，在「设置 → 应用」卸载 FaceLink 并重启。卸载会移除本版本的登录组件、账户配置和已保存密码。手机人脸模板单独在应用内删除。
+### Pair again or uninstall
 
-## 0.7.2 更新
+If you replace the phone or reinstall the app and its key changes, quit the tray app and run the same Windows installer again to bind the new certificate and confirm your account.
 
-- **手机端** 首次比对未检测到人脸、距离太远、画面质量不足或相似度未达标时，间隔 450 毫秒再取一帧。每轮最多 4 次，成功即停，限时 7 秒。多人入镜时结束本轮。人脸录入保持单次采集。
-- **闪退修复** 改用单帧预览回调，退出时取消待执行的取帧任务，再注销回调、停止预览并释放相机，修复 0.7.1 在 MIX 2S 上本机比对时的闪退。
-- **Windows 端** 锁屏 5 秒后移动鼠标或按键触发第一轮。若手机返回上述比对失败或多人入镜，等失败提示结束 3 秒后再移动鼠标或按键，可触发第二轮。冷却期间的操作不会排队。每次锁屏最多两轮。
-- **兼容性** 保持原有蓝牙协议、相似度门槛和设备签名校验。手机端重试和电脑端再次触发分别由两端实现。
+To remove FaceLink, sign in with your usual PIN or password under **Sign-in options**, uninstall FaceLink in **Settings → Apps**, and restart the PC. This removes the Windows sign-in component, account configuration, and saved password. Delete the face template separately in the phone app.
 
-重试逻辑测试见 [VerifyRetryTest.java](VerifyRetryTest.java) 和 [WatchRetryTests.cs](WatchRetryTests.cs)。
+## Changes in 0.7.2
 
-## 工作原理
+- **Android retries.** If the camera sees no face, the face is too far away, the image quality is poor, or the similarity score is too low, FaceLink waits 450 ms before capturing another frame. Each round ends after four attempts or seven seconds, whichever comes first. A match or multiple faces ends the round immediately. Enrollment still uses a single capture.
+- **Camera crash fix.** The app now requests one preview frame at a time. It cancels pending captures, removes the callback, and stops the preview before releasing the camera. This fixes a crash during local verification on the MIX 2S in 0.7.1.
+- **Windows retries.** Mouse or keyboard input can trigger the first round five seconds after locking. After any of the recognition failures above, including multiple faces, fresh input can trigger one more round after a three-second cooldown. Input during the cooldown is ignored. Each lock session allows up to two rounds.
+- **Compatibility.** The Bluetooth protocol, similarity threshold, and signature checks are unchanged. Android handles retries within a round. Windows handles the second round.
 
-1. Windows 通过蓝牙 RFCOMM 向已配对手机发起请求。
-2. 手机在本地用 OpenCV YuNet 检测人脸，用 SFace 比对已录入的模板。相似度门槛为 0.50。
-3. 手机使用 Android Keystore 中的设备私钥签署挑战和比对结果。电脑用绑定的公开证书验签。验证通过后，登录组件向 Windows 提交凭据，由系统完成解锁。
+See [VerifyRetryTest.java](VerifyRetryTest.java) and [WatchRetryTests.cs](WatchRetryTests.cs) for retry tests.
 
-本版使用 `FACELINK-LAB-2`。0.8 增加了活体分数并切换协议，不能直接混用。
+## How it works
 
-## 代码导航
+1. Windows sends a request to the paired phone over Bluetooth RFCOMM.
+2. The phone runs OpenCV YuNet locally to detect a face and SFace to compare it with the enrolled template. The similarity threshold is 0.50.
+3. The phone signs the challenge and match result with its private key in Android Keystore. The PC verifies the signature against the paired certificate. If verification succeeds and the face matches, the Credential Provider submits the credentials to Windows, which handles the unlock.
 
-| 路径 | 内容 |
+This release uses `FACELINK-LAB-2`. Version 0.8 adds a liveness score and uses a different protocol. The two versions are incompatible.
+
+## Code guide
+
+| Files | Purpose |
 | --- | --- |
-| [Main.java](Main.java)、[Probe.java](Probe.java) | Android 界面、蓝牙服务和相机调用 |
-| [Faces.java](Faces.java)、[DeviceProof.java](DeviceProof.java) | 本地人脸模板、比对和设备签名 |
-| [Transport.cs](Transport.cs)、[Watch.cs](Watch.cs) | Windows 蓝牙连接、托盘监听 |
-| [PairPhone.cs](PairPhone.cs) | 通过 USB 调试或手动导入公开证书，核对手机显示的 16 位指纹 |
-| [LoginLab](LoginLab) | 独立模拟界面和验证测试 |
-| [EnvTest](EnvTest)、[SessionTest](SessionTest) | Windows 服务环境与跨会话诊断 |
-| [CredentialProvider](CredentialProvider)、[setup](setup)、[installer](installer) | 实验性 Windows 登录组件及安装脚本源码 |
+| [Main.java](Main.java), [Probe.java](Probe.java) | Android UI, Bluetooth service, and camera capture |
+| [Faces.java](Faces.java), [DeviceProof.java](DeviceProof.java) | Local face templates, matching, and device signatures |
+| [Transport.cs](Transport.cs), [Watch.cs](Watch.cs) | Windows Bluetooth connection and tray app |
+| [PairPhone.cs](PairPhone.cs) | Certificate import over USB debugging or from a file, and fingerprint confirmation |
+| [LoginLab](LoginLab) | Standalone simulation and verification tests |
+| [EnvTest](EnvTest), [SessionTest](SessionTest) | Windows service and cross-session diagnostics |
+| [CredentialProvider](CredentialProvider), [setup](setup), [installer](installer) | Experimental Windows sign-in component and installer scripts |
 
-## 构建与本地配置
+## Building from source
 
-- **Windows** 在 64 位 Windows 上使用 PowerShell 7 运行 ./desktop.ps1，编译手动测试、托盘和配对工具。脚本使用 .NET Framework 4.x 的 C# 编译器。原生 C++ 项目另需 LLVM-MinGW，工具目录为 tools/llvm-*/bin。
-- **Android** [build.ps1](build.ps1) 使用 JDK 17、Android SDK、OpenCV Android 的 classes.jar 和 arm64-v8a 原生库、YuNet 2023mar 与 SFace 2021dec 模型。依赖按脚本中的 tools 目录结构自行准备。脚本生成的测试签名仅供本地开发。
-- **打包** Windows 安装器使用 NSIS 3，需先运行 desktop.ps1 和 CredentialProvider/build.ps1，创建 dist 目录后编译 installer/FaceLink.nsi。Android 发布构建使用环境变量 FACELINK_SIGNING_KEY 与 FACELINK_SIGNING_PASSWORD 指定私有签名材料。不配置时仅生成开发测试包。
+- **Windows.** Run `./desktop.ps1` in PowerShell 7 on 64-bit Windows to build the manual test utility, tray app, and pairing tool. The script uses the .NET Framework 4.x C# compiler. Native C++ projects also require LLVM-MinGW under `tools/llvm-*/bin`.
+- **Android.** [build.ps1](build.ps1) requires JDK 17, the Android SDK, OpenCV Android’s `classes.jar` and `arm64-v8a` libraries, and the YuNet 2023mar and SFace 2021dec models. Place these dependencies under `tools` as shown in the script. The generated test key is for local development only.
+- **Packaging.** For Windows, run `desktop.ps1` and `CredentialProvider/build.ps1`, create `dist`, then compile `installer/FaceLink.nsi` with NSIS 3. For Android releases, set `FACELINK_SIGNING_KEY` and `FACELINK_SIGNING_PASSWORD` in the build environment. Without them, the script produces a development build.
 
-## 发布范围
+## Release contents
 
-公开构建不预置账户、蓝牙地址、绑定证书、人脸模板、日志或私钥。公开安装包仅放在 GitHub Releases。第三方组件的许可文件见 [notices](notices)。Android 使用 OpenCV 4.10.0、YuNet 和 SFace，模型随 APK 分发。
+Public builds include no preset accounts, Bluetooth addresses, paired device certificates, face templates, logs, or private keys. Installers are available through GitHub Releases. The Android APK includes OpenCV 4.10.0 and the YuNet and SFace models. See [notices](notices) for third-party licenses.
 
-0.7.3 完成了源码编译、组件自检和安装包内容检查，尚未在全新 Windows 与 Android 设备上完成端到端安装和解锁测试。
+Version 0.7.3 passed compilation, component self-tests, and package inspection. End-to-end installation and unlocking on fresh devices remain unverified.
