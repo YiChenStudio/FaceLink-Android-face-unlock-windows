@@ -34,11 +34,12 @@ public class Probe extends Service {
    while(!stopped){
     try(BluetoothSocket b=s.accept()){
      peer=b;
-     if(!b.getRemoteDevice().getAddress().equals("CONFIGURE_PC_BLUETOOTH_ADDRESS"))continue;
+     if(!b.getRemoteDevice().getAddress().equals(getSharedPreferences("ui",0).getString("pc","")))continue;
      report("电脑已连接");
      InputStream in=b.getInputStream();
      int c;
      while(!stopped&&(c=in.read())!=-1){
+      if(!b.getRemoteDevice().getAddress().equals(getSharedPreferences("ui",0).getString("pc","")))break;
       PowerManager pm=getSystemService(PowerManager.class);
       PowerManager.WakeLock w=pm.newWakeLock(1,"FaceLink:probe");w.acquire(10000);
       try{

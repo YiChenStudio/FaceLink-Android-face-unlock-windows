@@ -10,6 +10,12 @@ using System.Threading.Tasks;
 using System.Text;
 
 sealed class PairPhone : Form {
+ static bool setup,confirmed;
+ TextBox address;
+ static bool Elevated(){
+  using(var id=System.Security.Principal.WindowsIdentity.GetCurrent())
+   return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+ }
  const string Target="LoginLab\\device.cer";
  const string Pin="LoginLab\\device.sha256";
  static string Hash(byte[] bytes){
@@ -40,7 +46,7 @@ sealed class PairPhone : Form {
   if(adb==null)throw new IOException("找不到 adb，请选择证书文件或安装 Android 平台工具。");
   string tmp=Path.GetTempFileName();
   try{
-   var info=new ProcessStartInfo(adb,"-d pull /sdcard/Android/data/local.facelink.test/files/FaceLink-public.cer \""+tmp+"\""){
+   var info=new ProcessStartInfo(adb,"-d pull /sdcard/Android/data/local.facelink.public07/files/FaceLink-public.cer \""+tmp+"\""){
     UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true
    };
    using(var proc=Process.Start(info)){
@@ -97,7 +103,7 @@ sealed class PairPhone : Form {
  void Notify(string text,bool bad=false){status.Text=text;status.ForeColor=bad?Color.Firebrick:teal;}
  void SelectCertificate(byte[] bytes){
   candidate=bytes;code.Clear();
-  if(Hash(bytes)==initial&&File.Exists(Pin)&&File.ReadAllText(Pin).Trim()==initial){
+  if(!setup&&Hash(bytes)==initial&&File.Exists(Pin)&&File.ReadAllText(Pin).Trim()==initial){
    Notify("已绑定这台手机，公钥没有变化，无需重新绑定。");candidate=null;
   }else{Notify("证书已读取，请输入手机上显示的指纹。");code.Focus();}
   Changed();
@@ -112,17 +118,24 @@ sealed class PairPhone : Form {
  }
  PairPhone(){
   Text="FaceLink  /  重新绑定手机";Font=new Font("Microsoft YaHei UI",10);
-  ClientSize=new Size(572,436);BackColor=Color.FromArgb(245,248,251);
+  ClientSize=new Size(572,528);BackColor=Color.FromArgb(245,248,251);
   FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   Row("绑定手机",20,43,18);
   current=Row("",68,30,10);UpdateCurrent();
-  Row("1   打开手机上的 FaceLink，用 USB 数据线连接电脑。",110,30,10);
+  Row("1   从手机导出公开证书，复制到电脑并选择 .cer 文件。",110,30,10);
   usb=Btn("从 USB 读取",26,145,242);file=Btn("选择 .cer 文件",283,145,258);
   Row("2   输入手机显示的 16 位设备公钥指纹",207,30,10);
   code=new TextBox{Left=26,Top=243,Width=515,Font=new Font("Consolas",17),CharacterCasing=CharacterCasing.Upper,MaxLength=48};
   Controls.Add(code);code.TextChanged+=(s,e)=>Changed();
-  status=Row("",296,60,10);apply=Btn("确认绑定",26,364,515);apply.BackColor=teal;apply.ForeColor=Color.White;Changed();AcceptButton=apply;
-  usb.Click+=(s,e)=>ReadUsb();Shown+=(s,e)=>ReadUsb();
+  Row("3   手机蓝牙地址（手机设置 → 关于手机 → 状态信息）",294,30,10);
+  address=new TextBox{Left=26,Top=327,Width=515,CharacterCasing=CharacterCasing.Upper,MaxLength=20,Font=new Font("Consolas",15)};
+  Controls.Add(address);
+  if(File.Exists(@"LoginLab\phone.mac"))address.Text=File.ReadAllText(@"LoginLab\phone.mac").Trim();
+  status=Row("",375,60,10);apply=Btn(setup?"确认绑定并继续":"确认绑定",26,453,515);apply.BackColor=teal;apply.ForeColor=Color.White;Changed();AcceptButton=apply;
+  usb.Enabled=!Elevated();
+  usb.Click+=(s,e)=>ReadUsb();
+  if(usb.Enabled)Shown+=(s,e)=>ReadUsb();
+  else Notify("管理员模式下请手动选择手机导出的公开证书。");
   file.Click+=(s,e)=>{
    using(var dialog=new OpenFileDialog{Filter="公开证书 (*.cer)|*.cer",RestoreDirectory=true}){
     if(dialog.ShowDialog(this)!=DialogResult.OK)return;
@@ -132,19 +145,32 @@ sealed class PairPhone : Form {
   };
   apply.Click+=(s,e)=>{
    try{
+    string mac=Normalize(address.Text);
+    if(!Regex.IsMatch(mac,"^[A-F0-9]{12}$")||mac=="000000000000"||mac=="FFFFFFFFFFFF")
+     throw new InvalidDataException("请填写手机蓝牙地址，格式如 AA:BB:CC:DD:EE:FF。");
     bool changed=Bind(".",candidate,code.Text,initial);
+    SaveFile(@"LoginLab\phone.mac",Encoding.ASCII.GetBytes(mac));
+    confirmed=true;
+    if(setup){Close();return;}
     UpdateCurrent();candidate=null;Changed();
-    Notify(changed?"绑定成功。下次比对自动生效。旧的模拟样本如不可用，请在实验室里重新创建。":"已确认当前绑定。");
+    Notify(changed?"已保存。更换登录设备请重新运行安装器完成配置。":"已确认当前绑定。");
    }catch(Exception ex){Notify(ex.Message,true);}
   };
  }
- [STAThread]static void Main(){
+ [STAThread]static int Main(string[] args){
+  setup=Array.IndexOf(args,"--setup")>=0;
   Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
+  if(!setup && File.Exists("uninstall.exe")){
+   MessageBox.Show("如需重新绑定，请先退出托盘监听器，再重新运行公开版安装包并确认当前账户。","FaceLink");
+   return 1;
+  }
   Application.EnableVisualStyles();
   bool unique;
   using(var mutex=new System.Threading.Mutex(true,@"Local\FaceLinkPairPhone07",out unique)){
-   if(!unique){MessageBox.Show("绑定窗口已打开。");return;}
+   if(!unique){MessageBox.Show("绑定窗口已打开。");return 1;}
+   Directory.CreateDirectory("LoginLab");
    Application.Run(new PairPhone());
+   return confirmed?0:1;
   }
  }
 }

@@ -32,7 +32,7 @@ partial class Link : Form {
  long armed,expiry;
  uint last;
  IntPtr power;
- const string file="watch.log";
+ static readonly string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FaceLink07-watch.log");
  static void Record(string message){
   lock(typeof(Link)){
    try{File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+"  "+message+Environment.NewLine);}catch(IOException){}

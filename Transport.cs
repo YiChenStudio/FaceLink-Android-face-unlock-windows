@@ -5,10 +5,12 @@ using System.IO;
 partial class Link {
  static IntPtr OpenLink(){
   byte[] a=new byte[30]; a[0]=32;
-  string mac=(Environment.GetEnvironmentVariable("FACELINK_BT_ADDRESS")??"").Replace(":","").Replace("-","").Trim();
+  string config=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"LoginLab\phone.mac");
+  if(!File.Exists(config))config=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"phone.mac");
+  string mac=(File.Exists(config)?File.ReadAllText(config):Environment.GetEnvironmentVariable("FACELINK_BT_ADDRESS")??"").Replace(":","").Replace("-","").Trim();
   ulong address;
   if(mac.Length!=12||!ulong.TryParse(mac,System.Globalization.NumberStyles.AllowHexSpecifier,System.Globalization.CultureInfo.InvariantCulture,out address)||address==0)
-   throw new IOException("请先设置 FACELINK_BT_ADDRESS 为手机的蓝牙地址。");
+   throw new IOException("请先在配对窗口填写手机蓝牙地址。");
   BitConverter.GetBytes(address).CopyTo(a,2);
   new Guid("a65932ce-9b31-49ae-b02a-7930833b3d49").ToByteArray().CopyTo(a,10);
   IntPtr s=socket(32,1,3);
@@ -37,5 +39,3 @@ partial class Link {
    return r;
  }
 }
-
-

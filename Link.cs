@@ -16,7 +16,7 @@ partial class Link {
  static void Log(string s){
   string line=DateTime.Now.ToString("HH:mm:ss.fff")+"  "+s;
   Console.WriteLine(line);
-  File.AppendAllText("results.log",line+Environment.NewLine);
+  File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FaceLink07-results.log"),line+Environment.NewLine);
  }
  static void Check(int n){if(n<0)throw new IOException("WinSock "+WSAGetLastError());}
  static void Test(string cmd){
@@ -68,8 +68,3 @@ partial class Link {
  
  #endif 
 }
-
-
-
-
-

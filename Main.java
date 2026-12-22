@@ -20,13 +20,21 @@ public class Main extends Activity {
   super.onCreate(b);deleteFile("model_1.onnx");deleteFile("model_2.onnx");
   ScrollView scroll=new ScrollView(this);box=new LinearLayout(this);box.setOrientation(1);
   box.setPadding(dp(22),dp(24),dp(22),dp(24));scroll.addView(box);setContentView(scroll);
-  label("FaceLink   /   07",28,0xff142c47);
+  label("FaceLink   /   0.7.3",28,0xff142c47);
   label("蓝牙 · 离线人脸比对",16,0xff00736a);
   TextView fingerprint=label("正在准备设备签名…",14,0xff00736a);
   new Thread(()->{
    try{String id=DeviceProof.prepare(this);runOnUiThread(()->fingerprint.setText("设备公钥指纹  "+id));}
    catch(Exception e){runOnUiThread(()->fingerprint.setText("设备密钥初始化失败，请重新打开应用"));}
   }).start();
+  TextView pc=label("",15,0xff164a66);
+  showPc(pc);
+  button("选择已配对的电脑",v->choosePc(pc));
+  button("导出设备公开证书",v->{
+   Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+    .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"FaceLink-public.cer");
+   try{startActivityForResult(intent,21);}catch(ActivityNotFoundException ex){toast("请使用系统文件管理器或 USB 调试导出");}
+  });
   owner=label("",19,0xff142c47);
   state=label("",16,0xff164a66);state.setMinHeight(dp(90));
   label("请单人正对前摄，保持光线均匀，距离约 40–60 厘米。点击录入后保持不动。",15,0xff495968);
@@ -44,7 +52,37 @@ public class Main extends Activity {
   }).show());
   label("模板仅在本机加密保存。电脑只能请求比对。仅作人脸匹配测试，照片也可能通过。",14,0xff586878);
  }
+ void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+ void showPc(TextView view){
+  String pc=getSharedPreferences("ui",0).getString("pc","");
+  view.setText(pc.isEmpty()?"请先在系统蓝牙设置中配对电脑":"已选电脑  "+pc);
+ }
+ void choosePc(TextView view){
+  if(getSystemService(KeyguardManager.class).isKeyguardLocked()){toast("请先解锁手机");return;}
+  try{
+   android.bluetooth.BluetoothAdapter a=android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+   if(a==null||!a.isEnabled()){toast("请先开启蓝牙");return;}
+   android.bluetooth.BluetoothDevice[] devices=a.getBondedDevices().toArray(new android.bluetooth.BluetoothDevice[0]);
+   if(devices.length==0){toast("请先在系统蓝牙设置中配对电脑");return;}
+   String[] names=new String[devices.length];
+   for(int i=0;i<devices.length;i++)names[i]=devices[i].getName()+"  "+devices[i].getAddress();
+   new AlertDialog.Builder(this).setTitle("仅允许选中的电脑请求比对").setItems(names,(d,i)->{
+    stopService(new Intent(this,Probe.class));
+    getSharedPreferences("ui",0).edit().putString("pc",devices[i].getAddress()).apply();
+    showPc(view);toast("已保存，请启动蓝牙服务");
+   }).setNegativeButton("取消",null).show();
+  }catch(SecurityException e){toast("请在系统设置中允许蓝牙访问");}
+ }
+ protected void onActivityResult(int req,int result,Intent data){
+  super.onActivityResult(req,result,data);
+  if(req!=21||result!=RESULT_OK||data==null||data.getData()==null)return;
+  try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+   out.write(DeviceProof.store().getCertificate(DeviceProof.ALIAS).getEncoded());
+   toast("已导出公开证书，请复制到电脑");
+  }catch(Exception e){toast("导出失败，请等待指纹出现后重试");}
+ }
  void request(String action){
+  if(action.equals("start")&&getSharedPreferences("ui",0).getString("pc","").isEmpty()){toast("请先选择电脑");return;}
   pending=action;
   if(checkSelfPermission("android.permission.CAMERA")!=0)requestPermissions(new String[]{"android.permission.CAMERA"},1);
   else runProbe();

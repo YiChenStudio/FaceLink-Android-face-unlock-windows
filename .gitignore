@@ -26,3 +26,5 @@
 /SessionTest/Server.cs
 /SessionTest/Service.cs
 /EnvTest/Probe.cs
+*.mac
+*.p12

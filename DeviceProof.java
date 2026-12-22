@@ -8,8 +8,8 @@ import java.security.*;
 import java.nio.charset.StandardCharsets;
 
 final class DeviceProof {
- private static final String ALIAS="FaceLink.Lab.Device.1";
- private static KeyStore store() throws Exception {
+ static final String ALIAS="FaceLink.Lab.Device.1";
+ static KeyStore store() throws Exception {
   KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);return ks;
  }
  static synchronized String prepare(Context ctx)throws Exception{

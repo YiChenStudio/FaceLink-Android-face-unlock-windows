@@ -1,6 +1,6 @@
 ﻿; FaceLink 0.7 Windows 安装包（NSIS 3 + MUI2，Unicode）
 ; 用法：makensis.exe installer\FaceLink.nsi
-; 产物：dist\FaceLink-0.7-Setup.exe
+; 产物：dist\FaceLink-0.7.3-Windows-x64-Setup.exe
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -8,42 +8,54 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 
 !define APPNAME "FaceLink 人脸解锁"
-!define APPVER "0.7"
-!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FaceLink"
+!define APPVER "0.7.3"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FaceLink07"
 
 Name "${APPNAME} ${APPVER}"
-OutFile "..\dist\FaceLink-0.7-Setup.exe"
-InstallDir "$PROGRAMFILES64\FaceLink"
-InstallDirRegKey HKLM "Software\FaceLinkDeploy" "InstallDir"
+OutFile "..\dist\FaceLink-0.7.3-Windows-x64-Setup.exe"
+InstallDir "$PROGRAMFILES64\FaceLink07"
 RequestExecutionLevel admin
 BrandingText "FaceLink 0.7 · 无人脸活体检测，仅限实验环境"
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "0.7.0.0"
+VIProductVersion "0.7.3.0"
 VIAddVersionKey "ProductName" "FaceLink"
 VIAddVersionKey "FileDescription" "FaceLink Windows 人脸解锁安装程序"
-VIAddVersionKey "FileVersion" "0.7"
-VIAddVersionKey "ProductVersion" "0.7"
+VIAddVersionKey "FileVersion" "0.7.3"
+VIAddVersionKey "ProductVersion" "0.7.3"
 VIAddVersionKey "LegalCopyright" "FaceLink Lab"
 
 Var AutoStartArg
 
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装 ${APPNAME} ${APPVER}"
-!define MUI_WELCOMEPAGE_TEXT "本向导将在这台电脑上安装 FaceLink 的 Windows 锁屏解锁组件：$\r$\n$\r$\n  - 锁屏凭据提供程序（Credential Provider）$\r$\n  - 托盘监听器与手机配对工具$\r$\n  - 自动注册计划任务，并保护原有 PIN 仍为默认登录方式$\r$\n$\r$\n安装过程中会弹出一个 PowerShell 窗口，需要在该窗口内输入两遍当前账户的 Windows 登录密码（微软账户密码，不是 PIN），用于本机 DPAPI 加密保存以完成自动解锁。$\r$\n$\r$\n警告：FaceLink 0.7 没有人脸活体检测，照片或视频也可能通过比对并解锁本机，仅建议用于实验环境。$\r$\n$\r$\n前提：本机为 64 位 Windows 10/11，且手机已与电脑完成蓝牙配对。"
+!define MUI_WELCOMEPAGE_TEXT "仅供隔离测试环境使用。此版本没有活体检测，照片或视频可能解锁电脑。请保留可用的 PIN 或密码登录方式。$\r$\n$\r$\n请先配对手机，在安卓端选择电脑、录入人脸，并把导出的公开证书复制到电脑。$\r$\n$\r$\n安装时需核对手机指纹，填写手机蓝牙地址，手动输入当前 Windows 账户和密码。密码由本机 DPAPI 加密保存，供人脸匹配后自动提交。安装将注册 Windows 登录组件，可选登录时启动监听器。$\r$\n$\r$\n继续表示同意上述更改。请勿使用其他管理员账户代为安装。"
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_DIRECTORY
+
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "FaceLink 安装完成"
-!define MUI_FINISHPAGE_TEXT "若刚才的 PowerShell 窗口仍然开着，请先确认窗口中显示“安装完成。”，再关闭该窗口。$\r$\n$\r$\n使用步骤：$\r$\n  1. 确认托盘里 FaceLinkWatch 正在运行并已连接手机蓝牙；$\r$\n  2. 按 Win+L 锁屏，等 5 秒后移动鼠标或按一个键；$\r$\n  3. 手机完成人脸识别后电脑自动解锁；不触发人脸时照常输入 PIN。$\r$\n$\r$\n此源码版未内置设备证书。先运行“重新绑定手机”配对，再以管理员身份运行$\r$\n  powershell -ExecutionPolicy Bypass -File $\"$INSTDIR\setup\install.ps1$\" -Resume$\r$\n即可刷新设备公钥。"
+!define MUI_FINISHPAGE_TEXT "请在手机上启动蓝牙服务。确认桌面托盘的 FaceLink 监听器已连接。若没有启用自启动，请从开始菜单运行监听器。$\r$\n$\r$\n锁屏 5 秒后移动鼠标。比对失败时等待 3 秒，再移动鼠标可重试一次。$\r$\n$\r$\n如无法识别，请使用原 PIN 或密码。可从 Windows 已安装的应用中卸载。"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 Function .onInit
+  IfSilent 0 +2
+    Abort
+  SetRegView 64
+  SetShellVarContext all
+  StrCpy $INSTDIR "$PROGRAMFILES64\FaceLink07"
+  ReadRegStr $0 HKLM "Software\FaceLinkDeploy07" "InstallDir"
+  StrCmp $0 "$INSTDIR" existing07
+  IfFileExists "$WINDIR\Sysnative\FaceLinkCP.dll" conflict
+  IfFileExists "$INSTDIR\*.*" conflict existing07
+conflict:
+  MessageBox MB_ICONSTOP "检测到其他 FaceLink 版本或已有目标目录。请先检查并移除冲突，避免覆盖原配置。"
+  Abort
+existing07:
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "FaceLink 仅支持 64 位 Windows 10/11。"
     Abort
@@ -52,12 +64,16 @@ Function .onInit
 FunctionEnd
 
 Function un.onInit
+  SetRegView 64
+  SetShellVarContext all
+  StrCpy $INSTDIR "$PROGRAMFILES64\FaceLink07"
   MessageBox MB_YESNO|MB_ICONQUESTION "确定要卸载 ${APPNAME} 吗？$\r$\n$\r$\n将移除锁屏凭据提供程序、保存的密码、计划任务、自启配置和程序文件。$\r$\n原有的 PIN / 密码登录方式不受影响。" IDYES +2
   Abort
 FunctionEnd
 
 Section "1. FaceLink 锁屏解锁组件（必需）" SecCore
   SectionIn RO
+  StrCpy $INSTDIR "$PROGRAMFILES64\FaceLink07"
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "..\FaceLink.exe"
@@ -73,17 +89,16 @@ Section "1. FaceLink 锁屏解锁组件（必需）" SecCore
   SetOutPath "$INSTDIR\LoginLab"
   SetOutPath "$INSTDIR"
 
-  ; 标准用户需要写 watch.log，并能在重新绑定手机时更新 LoginLab\device.cer
-  DetailPrint "设置目录权限（允许标准用户写入日志与重新绑定手机）..."
-  nsExec::ExecToLog 'icacls "$INSTDIR" /grant *S-1-5-32-545:(OI)(CI)M /T /Q'
-
+  SetOutPath "$INSTDIR\notices"
+  File "..\notices\LLVM-MinGW.txt"
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\FaceLink"
-  CreateShortCut "$SMPROGRAMS\FaceLink\重新绑定手机.lnk" "$INSTDIR\FaceLinkPair.exe"
+  CreateShortCut "$SMPROGRAMS\FaceLink\FaceLink 监听器.lnk" "$INSTDIR\FaceLinkWatch.exe"
   CreateShortCut "$SMPROGRAMS\FaceLink\FaceLink 使用说明.lnk" "$INSTDIR\使用说明.txt"
   CreateShortCut "$SMPROGRAMS\FaceLink\卸载 FaceLink.lnk" "$INSTDIR\uninstall.exe"
 
-  WriteRegStr HKLM "Software\FaceLinkDeploy" "InstallDir" "$INSTDIR"
+  WriteRegStr HKLM "Software\FaceLinkDeploy07" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${APPNAME} ${APPVER}"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${APPVER}"
   WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "FaceLink Lab"
@@ -100,21 +115,24 @@ Section "1. FaceLink 锁屏解锁组件（必需）" SecCore
   StrCmp $1 0 +2
     StrCpy $AutoStartArg "-AutoStartWatcher"
 
-  DetailPrint "运行安装脚本（会弹出 PowerShell 窗口，请输入 Windows 登录密码）..."
-  IfSilent skip_install_script
+  DetailPrint "请绑定手机，核对证书和蓝牙地址。"
   ClearErrors
-  ; 安装包本身是 32 位进程，必须用 Sysnative 启动 64 位 PowerShell，
-  ; 否则注册表写入会被重定向到 WOW6432Node，凭据提供程序无法生效。
-  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -NoExit -File "$INSTDIR\setup\install.ps1" $AutoStartArg'
-  IfErrors 0 +3
-    MessageBox MB_OK|MB_ICONSTOP "无法启动 PowerShell 安装脚本。请手动以管理员身份运行：$\r$\n$\r$\npowershell -ExecutionPolicy Bypass -File $\"$INSTDIR\setup\install.ps1$\" $AutoStartArg"
-    Abort
-  IfFileExists "$WINDIR\System32\FaceLinkCP.dll" +2 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "尚未检测到 C:\Windows\System32\FaceLinkCP.dll。可能是密码输入被取消或脚本出错，请重新运行安装包，或手动执行 setup\install.ps1。"
-  Goto end_install_script
-skip_install_script:
-  DetailPrint "静默模式：仅解压程序文件，跳过需交互输入密码的组件安装脚本。"
-end_install_script:
+  ExecWait '"$INSTDIR\FaceLinkPair.exe" --setup' $0
+  IfErrors pair_failed
+  StrCmp $0 0 pair_ok
+pair_failed:
+  MessageBox MB_ICONSTOP "绑定未完成，未继续配置 Windows 登录。可重新运行安装包或卸载已解压的文件。"
+  Abort
+pair_ok:
+  DetailPrint "请在本机 PowerShell 窗口手动输入当前账户与密码。"
+  ClearErrors
+  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy RemoteSigned -File "$INSTDIR\setup\install.ps1" $AutoStartArg' $0
+  IfErrors config_failed
+  StrCmp $0 0 config_ok
+config_failed:
+  MessageBox MB_ICONSTOP "Windows 配置未完成。请检查账户、脚本执行策略和绑定文件，或从已安装的应用卸载。"
+  Abort
+config_ok:
 SectionEnd
 
 Section "2. 开机自动启动托盘监听器（推荐）" SecAuto
@@ -128,10 +146,34 @@ SectionEnd
 
 Section "Uninstall"
   DetailPrint "移除 FaceLink 解锁组件（凭据提供程序、保存的密码、计划任务）..."
-  nsExec::ExecToLog '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\setup\install.ps1" -Uninstall'
-  Delete "$SMPROGRAMS\FaceLink\*.lnk"
+  nsExec::ExecToLog '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy RemoteSigned -File "$INSTDIR\setup\install.ps1" -Uninstall'
+  Pop $0
+  StrCmp $0 0 +3
+    MessageBox MB_ICONSTOP "系统组件移除失败，请保留程序文件并检查 Windows 策略。"
+    Abort
+  Delete "$SMPROGRAMS\FaceLink\FaceLink 监听器.lnk"
+  Delete "$SMPROGRAMS\FaceLink\FaceLink 使用说明.lnk"
+  Delete "$SMPROGRAMS\FaceLink\卸载 FaceLink.lnk"
   RMDir "$SMPROGRAMS\FaceLink"
-  RMDir /r "$INSTDIR"
-  DeleteRegKey HKLM "Software\FaceLinkDeploy"
+  Delete "$INSTDIR\FaceLink.exe"
+  Delete "$INSTDIR\FaceLinkWatch.exe"
+  Delete "$INSTDIR\FaceLinkPair.exe"
+  Delete "$INSTDIR\Start.cmd"
+  Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\使用说明.txt"
+  Delete "$INSTDIR\setup\install.ps1"
+  Delete "$INSTDIR\notices\LLVM-MinGW.txt"
+  Delete "$INSTDIR\CredentialProvider\FaceLinkCP.dll"
+  Delete "$INSTDIR\LoginLab\device.cer"
+  Delete "$INSTDIR\LoginLab\device.cer.previous"
+  Delete "$INSTDIR\LoginLab\device.sha256"
+  Delete "$INSTDIR\LoginLab\phone.mac"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR\setup"
+  RMDir "$INSTDIR\notices"
+  RMDir "$INSTDIR\LoginLab"
+  RMDir "$INSTDIR\CredentialProvider"
+  RMDir "$INSTDIR"
+  DeleteRegKey HKLM "Software\FaceLinkDeploy07"
   DeleteRegKey HKLM "${UNINST_KEY}"
 SectionEnd
