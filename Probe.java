@@ -81,7 +81,7 @@ public class Probe extends Service {
   try{
    last="正在取帧，请看镜头…";
    String r=frame(cmd);
-   last=r.replace("NO_FACE","未检测到人脸，请调整角度或光线").replace("MULTIPLE","请保持单人入镜").replace("TOO_FAR","请靠近摄像头").replace("ENROLLED","已录入").replace("MATCH","人脸匹配成功").replace("REJECT","相似度未达标").replace("NO_TEMPLATE","请先录入");
+   last=r.replace("BAD_FRAME","画面质量不足，请调整光线").replace("NO_FACE","未检测到人脸，请调整角度或光线").replace("MULTIPLE","请保持单人入镜").replace("TOO_FAR","请靠近摄像头").replace("ENROLLED","已录入").replace("MATCH","人脸匹配成功").replace("REJECT","相似度未达标").replace("NO_TEMPLATE","请先录入");
    return r;
   }catch(Exception e){last="处理超时，请重试";return "TIMEOUT";}
   finally{busy.set(false);}
@@ -91,10 +91,29 @@ public class Probe extends Service {
   CompletableFuture<String> done=new CompletableFuture<>();
   h.post(new Runnable(){
    Camera cam;SurfaceTexture surface;
+   int attempts,frames;
+   Camera.PreviewCallback callback;
+   final Runnable requestFrame=()->{
+    if(done.isDone()||cam==null)return;
+    if(stopped){finish("STOPPED");return;}
+    try{cam.setOneShotPreviewCallback(callback);}
+    catch(RuntimeException e){finish("ERROR CAMERA");}
+   };
+   void closeCamera(){
+    Camera c=cam;
+    cam=null;
+    if(c==null)return;
+    try{c.setPreviewCallback(null);}catch(RuntimeException e){android.util.Log.w("FaceLink","detach callback",e);}
+    try{c.stopPreview();}catch(RuntimeException e){android.util.Log.w("FaceLink","stop preview",e);}
+    try{c.release();}catch(RuntimeException e){android.util.Log.w("FaceLink","release",e);}
+   }
    void finish(String r){
+    if(done.isDone())return;
     h.removeCallbacks(this);
-    if(cam!=null){cam.release();cam=null;}
+    h.removeCallbacks(requestFrame);
+    closeCamera();
     if(surface!=null)surface.release();
+    android.util.Log.i("FaceLink","capture finished attempts="+attempts+" status="+r.split(" ")[0]);
     done.complete(r+" "+(SystemClock.elapsedRealtime()-t)+"ms");
    }
    boolean started;
@@ -108,22 +127,36 @@ public class Probe extends Service {
      }
      if(cam==null){finish("NO_FRONT");return;}
      surface=new SurfaceTexture(false);cam.setPreviewTexture(surface);
-     final int[] frames={0}; cam.setPreviewCallback((data,c)->{
-            if(done.isDone()||stopped||c!=cam)return;
-      if(cmd!='C' && ++frames[0]<10)return;
-      c.setPreviewCallback(null);
-      Camera.Size size=c.getParameters().getPreviewSize();
+     Camera.Size size=cam.getParameters().getPreviewSize();
+     callback=(data,c)->{
+      if(done.isDone()||c!=cam)return;
+      if(stopped){finish("STOPPED");return;}
+      long now=SystemClock.elapsedRealtime();
+      if(cmd=='V' && now-t>=VerifyRetry.LIMIT_MS){finish("TIMEOUT");return;}
+
+      if(cmd!='C' && ++frames<10){requestFrame.run();return;}
+      ++attempts;
+
       if(cmd!='C'){
-       cam.release();cam=null;
+       if(cmd=='E')closeCamera();
        try{
         if(cmd=='E' && getSystemService(KeyguardManager.class).isKeyguardLocked()){finish("LOCKED");return;}
-        finish(Faces.run(Probe.this,data,size.width,size.height,info.orientation,cmd=='E'));
+        String result=Faces.run(Probe.this,data,size.width,size.height,info.orientation,cmd=='E');
+        long end=SystemClock.elapsedRealtime();
+        if(stopped){finish("STOPPED");return;}
+        if(cmd=='V' && end-t>=VerifyRetry.LIMIT_MS){finish("TIMEOUT");return;}
+        if(VerifyRetry.again(cmd,result,attempts,end-t)){
+         h.postDelayed(requestFrame,VerifyRetry.DELAY_MS);
+         last=VerifyRetry.hint(result)+"，准备第 "+(attempts+1)+"/"+VerifyRetry.MAX+" 次比对";
+         return;
+        }
+        finish(result);
        }catch(Exception|LinkageError e){android.util.Log.e("FaceLink","inference",e);finish("ERROR "+e.getClass().getSimpleName());}
        return;
       }
       finish(data!=null&&data.length>0?"FRAME_OK "+size.width+"x"+size.height:"EMPTY");
-     });
-     cam.startPreview();h.postDelayed(this,4000);
+     };
+     cam.startPreview();requestFrame.run();h.postDelayed(this,cmd=='V'?VerifyRetry.LIMIT_MS:4000);
     }catch(Exception e){finish("ERROR "+e);}
    }
   });
@@ -137,11 +170,18 @@ public class Probe extends Service {
  }
 }
 
-
-
-
-
-
-
-
-
+// One verification request, one final response. Enrollment never retries.
+final class VerifyRetry {
+ static final int MAX=4, DELAY_MS=450, LIMIT_MS=7000;
+ static boolean again(int cmd,String result,int attempts,long elapsed){
+  return cmd=='V' && attempts<MAX && elapsed+DELAY_MS+500<LIMIT_MS &&
+    (result.equals("NO_FACE")||result.equals("TOO_FAR")||
+     result.equals("BAD_FRAME")||result.startsWith("REJECT "));
+ }
+ static String hint(String result){
+  if(result.equals("TOO_FAR"))return "请靠近镜头";
+  if(result.equals("BAD_FRAME"))return "请调整光线";
+  if(result.equals("NO_FACE"))return "未检测到人脸，请看镜头";
+  return "相似度不足，请正对镜头";
+ }
+}

@@ -24,6 +24,7 @@ partial class Link : Form {
  bool locked,used,off;
  int epoch,pending=-1;
  LoginProbe attempt;
+ readonly WatchRetry retry=new WatchRetry();
  static string ProcessUserSid(){
   using(var who=System.Security.Principal.WindowsIdentity.GetCurrent())return who.User.Value;
  }
@@ -47,7 +48,7 @@ partial class Link : Form {
  }
  void Session(bool state){
   lock(sync){
-   epoch++;pending=-1;locked=state;used=false;last=Activity();armed=clock.ElapsedMilliseconds+5000;
+   epoch++;pending=-1;locked=state;used=false;retry.Reset();last=Activity();armed=clock.ElapsedMilliseconds+5000;
    if(state)summary="未触发。请锁屏 5 秒后再移动鼠标。";
    else if(summary!=null){Notice(summary);summary=null;}
    Record(state?"LOCK 5s":"UNLOCK");
@@ -56,7 +57,7 @@ partial class Link : Form {
  void Request(string reason){
   lock(sync){
    long now=clock.ElapsedMilliseconds;
-   if(!locked||used||now<armed)return;
+   if(!locked||used||now<armed||!retry.Allow(reason,last))return;
    used=true;pending=epoch;expiry=now+10000;attempt=new LoginProbe(SessionNumber(),ProcessUserSid(),epoch,expiry);
    summary="已触发，登录前未收到有效结果"; Beep(520);Record("TRIGGER "+reason);wake.Set();
   }
@@ -114,6 +115,10 @@ partial class Link : Form {
          if(service=="PROVIDER_DENIED")decision="PROVIDER_DENIED";
          else if(service!="LOCAL_ONLY"&&service!="PROVIDER_ACCEPTED"&&service!=decision)decision="SERVICE_DISAGREES";
          Record("LOGIN_TEST "+decision);Feedback(r,ms,decision=="FACE_ONLY_SIMULATION");
+         if(service!="PROVIDER_ACCEPTED" && retry.Schedule(r,unchecked((uint)Environment.TickCount))){
+          last=Activity();armed=clock.ElapsedMilliseconds+3000;used=false;
+          Record("RETRY waiting for new input after 3s");
+         }
         }
        }
       }
@@ -147,8 +152,10 @@ partial class Link : Form {
   menu.Items.Add("退出 FaceLink",null,(a,b)=>Application.ExitThread());
   tray.ContextMenuStrip=menu;tray.Visible=true;
   poll.Interval=250;poll.Tick+=(a,b)=>{
-   if(!locked||used)return;
-   uint cur=Activity();if(cur!=last){last=cur;Request("INPUT");}
+   lock(sync){
+    if(!locked||used)return;
+    uint cur=Activity();if(cur!=last){last=cur;Request("INPUT");}
+   }
   };poll.Start();
   new Thread(Worker){IsBackground=true}.Start();
  }
@@ -171,5 +178,3 @@ partial class Link : Form {
   }
  }
 }
-
-

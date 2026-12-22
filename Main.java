@@ -31,7 +31,7 @@ public class Main extends Activity {
   state=label("",16,0xff164a66);state.setMinHeight(dp(90));
   label("请单人正对前摄，保持光线均匀，距离约 40–60 厘米。点击录入后保持不动。",15,0xff495968);
   enroll=button("录入本人人脸",v->request("enroll"));
-  verify=button("本机比对一次",v->request("verify"));
+  verify=button("本机比对（最多 4 次）",v->request("verify"));
   CheckBox vibration=new CheckBox(this);
   vibration.setText("蓝牙比对振动 · 成功两短，失败一长");
   vibration.setChecked(getSharedPreferences("ui",0).getBoolean("vibrate",true));
@@ -61,10 +61,3 @@ public class Main extends Activity {
  protected void onResume(){super.onResume();refresh.run();}
  protected void onPause(){h.removeCallbacks(refresh);super.onPause();}
 }
-
-
-
-
-
-
-
