@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.IO;
+using System.ServiceProcess;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -49,6 +50,35 @@ partial class Link{
     }
    }
   }
+  CheckTest(!CanTrigger(0,"ACTIVE"));
+  CheckTest(!CanTrigger(5999,"ACTIVE"));
+  CheckTest(CanTrigger(6000,"ACTIVE"));
+  CheckTest(!CanTrigger(8000,"IDLE"));
+  CheckTest(!CanTrigger(8000,"DENIED"));
+  CheckTest(!CanTrigger(8000,null));
+  CheckTest(LocalLogout(1,1,1));
+  CheckTest(LocalLogout(1,uint.MaxValue,1));
+  CheckTest(!LocalLogout(3,1,1));
+  CheckTest(!LocalLogout(0,0,0));
+  CheckTest(!LocalLogout(uint.MaxValue,uint.MaxValue,1));
+  using(var service=new Link()){
+   service.console=1;
+   service.HandleChange(SessionChangeReason.SessionLogoff,3,1);
+   CheckTest(!service.pending);
+   service.HandleChange(SessionChangeReason.SessionLogoff,1,1);
+   CheckTest(service.pending&&service.afterLogout&&service.end.WaitOne(0));
+   service.HandleChange(SessionChangeReason.SessionLogon,1,1);
+   CheckTest(!service.pending&&service.end.WaitOne(0));
+   service.HandleChange(SessionChangeReason.SessionLock,1,1);
+   CheckTest(!service.pending);
+   service.HandleChange(SessionChangeReason.SessionLogoff,1,1);
+   CheckTest(service.pending&&service.afterLogout);
+   service.HandleChange(SessionChangeReason.SessionUnlock,1,1);
+   CheckTest(!service.pending&&service.end.WaitOne(0));
+   service.OnStop();
+   service.HandleChange(SessionChangeReason.SessionLogoff,1,1);
+   CheckTest(!service.pending&&service.shutdown);
+  }
   CheckTest(!Empty(0));CheckTest(!Empty(uint.MaxValue));
   string name="FaceLinkTests-"+Guid.NewGuid().ToString("N");
   using(var srv=new NamedPipeServerStream(name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,4096,4096))
@@ -57,7 +87,16 @@ partial class Link{
    using(var cli=Client(name)){if(!wait.AsyncWaitHandle.WaitOne(3000))throw new Exception("no connection");srv.EndWaitForConnection(wait);Console.WriteLine("connected");
    Bridge.Send(cli,"PING");CheckTest(Bridge.Read(srv,1000)=="PING");
    Bridge.Send(srv,"PONG");CheckTest(Bridge.Read(cli,1000)=="PONG");
-   CheckTest(!IsConsoleServer(cli,WTSGetActiveConsoleSessionId()));}
+   CheckTest(!IsConsoleServer(cli,WTSGetActiveConsoleSessionId()));
+   uint peer;
+   CheckTest(GetNamedPipeServerProcessId(cli.SafePipeHandle,out peer)&&peer!=0);
+   Bridge.Send(srv,"ACTIVE");
+   string answer=Bridge.Read(cli,1200);
+   srv.Disconnect();
+   uint disconnected;
+   CheckTest(!GetNamedPipeServerProcessId(cli.SafePipeHandle,out disconnected));
+   CheckTest(CanTrigger(7000,answer)&&peer==(uint)System.Diagnostics.Process.GetCurrentProcess().Id);
+   CheckTest(!LogonScreen(WTSGetActiveConsoleSessionId(),peer));}
   }
   Console.WriteLine("PASS "+cases);
  }

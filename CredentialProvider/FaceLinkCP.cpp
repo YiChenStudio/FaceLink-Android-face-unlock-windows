@@ -1197,6 +1197,21 @@ private:
     void ServeClient(HANDLE h, HANDLE stop) {
         std::string line;
         if (!PipeReadMessage(h, line, stop, 4000)) return;
+        // Session 0 cannot use GetLastInputInfo for the console. Return only
+        // a recent-activity bit. This branch never issues or approves a proof.
+        if (line == "RECENT_INPUT") {
+            bool ready;
+            {
+                std::lock_guard<std::mutex> lk(sh_->mu);
+                ready = sh_->active && sh_->matched && sh_->cpus == CPUS_LOGON;
+            }
+            LASTINPUTINFO li = {sizeof(LASTINPUTINFO), 0};
+            const bool recent = ready && GetLastInputInfo(&li) && li.dwTime != 0 &&
+                                DWORD(GetTickCount() - li.dwTime) < 1000;
+            if (PipeWriteMessage(h, recent ? "ACTIVE\n" : "IDLE\n", stop, 1000))
+                FlushFileBuffers(h);
+            return;
+        }
         if (line != "CHALLENGE") {
             if (PipeWriteMessage(h, "DENIED\n", stop, 1500)) FlushFileBuffers(h);
             return;

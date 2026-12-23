@@ -20,7 +20,19 @@ partial class Link : ServiceBase {
  readonly Stopwatch clock=Stopwatch.StartNew();
 
  readonly ManualResetEvent end=new ManualResetEvent(false);
- int stopping,round;
+ int round;
+ uint target;
+ readonly object gate=new object();
+ readonly AutoResetEvent wake=new AutoResetEvent(false);
+ bool shutdown,pending,afterLogout;
+ uint console;
+ const int Cooldown=5000, RecentWindow=1000;
+ static bool LocalLogout(uint id,uint active,uint previous){
+  return id!=0&&id!=uint.MaxValue&&(id==active||id==previous);
+ }
+ static bool CanTrigger(long age,string reply){
+  return age>=Cooldown+RecentWindow&&reply=="ACTIVE";
+ }
  const int MaxRounds=3, RetryDelay=3000;
  enum Decision { Stop, Retry, Match }
  static readonly System.Text.RegularExpressions.Regex Miss=new System.Text.RegularExpressions.Regex(
@@ -58,7 +70,7 @@ partial class Link : ServiceBase {
   return false;
  }
  bool Eligible(uint sid){
-  return !end.WaitOne(0)&&clock.ElapsedMilliseconds<Window&&Empty(sid);
+  return !end.WaitOne(0)&&clock.ElapsedMilliseconds<Window&&(target==0||target==sid)&&Empty(sid);
  }
  // Request only FILE_READ_DATA, FILE_WRITE_DATA and SYNCHRONIZE. The default
  // .NET Framework duplex pipe open also requests FILE_CREATE_PIPE_INSTANCE.
@@ -76,7 +88,11 @@ partial class Link : ServiceBase {
   catch{h.Dispose();throw;}
  }
  static bool IsConsoleServer(NamedPipeClientStream pipe,uint id){
-  uint pid,session;
+  uint pid;
+  return ConsolePeer(pipe,id,out pid);
+ }
+ static bool ConsolePeer(NamedPipeClientStream pipe,uint id,out uint pid){
+  uint session;pid=0;
   return Bridge.GetNamedPipeServerSessionId(pipe.SafePipeHandle,out session)&&session==id&&
    GetNamedPipeServerProcessId(pipe.SafePipeHandle,out pid)&&pid!=0&&LogonScreen(id,pid);
  }
@@ -139,33 +155,100 @@ partial class Link : ServiceBase {
     if(end.WaitOne(retry?RetryDelay:2000))break;
    }
   }catch(Exception e){Log("ERROR "+e.GetType().Name);}
-  finally{RequestStop();}
+
  }
- void RequestStop(){
-  end.Set();
-  if(Interlocked.Exchange(ref stopping,1)==0)Stop();
+ // GetLastInputInfo is session-local. Wait an extra second so that the
+ // provider's one-second activity window cannot include the logout click.
+ bool AwaitInput(){
+  Log("LOGOFF_COOLDOWN");
+  if(end.WaitOne(Cooldown+RecentWindow))return false;
+  Log("LOGOFF_WAIT_INPUT");
+  string last="";
+  while(!end.WaitOne(0)){
+   uint id=WTSGetActiveConsoleSessionId();
+   if(Empty(id)&&LogonScreen(id,0)){
+    try{
+     using(var pipe=Client(Pipe)){
+      uint pid;
+      if(!ConsolePeer(pipe,id,out pid))throw new InvalidDataException();
+      Bridge.Send(pipe,"RECENT_INPUT");
+      string answer=Bridge.Read(pipe,1200);
+      // ServeClient disconnects immediately after the final byte is read.
+      // Revalidate the previously checked peer against the live console.
+      if(CanTrigger(clock.ElapsedMilliseconds,answer)&&!end.WaitOne(0)){
+       if(Empty(id)&&LogonScreen(id,pid)){
+        target=id;
+        Log("LOGOFF_INPUT session="+id);
+        return true;
+       }
+       if(last!="stale")Log("INPUT_STALE");
+       last="stale";
+      }else{
+       string state=answer=="IDLE"?"READY":"DENIED";
+       if(last!=state)Log("INPUT_CHANNEL "+state);
+       last=state;
+      }
+     }
+    }catch(Exception e){
+     string error=e.GetType().Name;
+     if(last!=error)Log("INPUT_WAIT "+error);
+     last=error;
+    }
+   }
+   if(end.WaitOne(400))break;
+  }
+  return false;
  }
- Link(){ServiceName=NameTag;AutoLog=false;CanHandleSessionChangeEvent=true;CanStop=true;}
+ void Worker(){
+  while(true){
+   wake.WaitOne();
+   bool logout;
+   lock(gate){
+    if(shutdown)return;
+    if(!pending)continue;
+    pending=false;logout=afterLogout;
+    end.Reset();clock.Restart();round=0;target=0;
+   }
+   try{
+    if(logout&&!AwaitInput())continue;
+    if(end.WaitOne(0))continue;
+    clock.Restart();
+    RunBoot();
+   }catch(Exception e){Log("CYCLE_ERROR "+e.GetType().Name);}
+   finally{Log("IDLE");}
+  }
+ }
+ Link(){ServiceName=NameTag;AutoLog=false;CanHandleSessionChangeEvent=true;CanStop=true;CanShutdown=true;}
  protected override void OnStart(string[] args){
   using(var user=WindowsIdentity.GetCurrent()){
    if(!user.User.IsWellKnown(WellKnownSidType.LocalServiceSid)||!new WindowsPrincipal(user).IsInRole(new SecurityIdentifier(Sid)))throw new UnauthorizedAccessException();
   }
-  Log("START");
-  new Thread(delegate(){
-   Thread.Sleep(600);
-   if(GetTickCount64()>180000||Process.GetProcessesByName("explorer").Length!=0){
-    Log("SKIP current session");RequestStop();return;
-   }
-   RunBoot();
-  }){IsBackground=true}.Start();
-  new Thread(delegate(){if(!end.WaitOne(Window)){Log("TIME_LIMIT");RequestStop();}}){IsBackground=true}.Start();
+  Log("START 0.7.9");
+  console=WTSGetActiveConsoleSessionId();
+  pending=GetTickCount64()<=180000&&Process.GetProcessesByName("explorer").Length==0;
+  new Thread(Worker){IsBackground=true}.Start();
+  if(pending)wake.Set();else Log("IDLE");
  }
  protected override void OnSessionChange(SessionChangeDescription d){
-  if(d.Reason==SessionChangeReason.SessionLogon||d.Reason==SessionChangeReason.SessionUnlock){
-   end.Set();
-   ThreadPool.QueueUserWorkItem(delegate{RequestStop();});
+  HandleChange(d.Reason,(uint)d.SessionId,WTSGetActiveConsoleSessionId());
+ }
+ void HandleChange(SessionChangeReason reason,uint id,uint active){
+  lock(gate){
+   if(shutdown)return;
+   if(reason==SessionChangeReason.ConsoleConnect&&id==active){console=id;return;}
+   if(!LocalLogout(id,active,console))return;
+   if(reason==SessionChangeReason.SessionLogoff){
+    end.Set();afterLogout=true;pending=true;
+    Log("CONSOLE_LOGOFF");wake.Set();
+   }else if(reason==SessionChangeReason.SessionLogon||reason==SessionChangeReason.SessionUnlock){
+    console=id;pending=false;end.Set();Log("CONSOLE_SIGNED_IN");
+   }
   }
  }
- protected override void OnStop(){Interlocked.Exchange(ref stopping,1);end.Set();Log("STOP");}
+ protected override void OnShutdown(){OnStop();}
+ protected override void OnStop(){
+  lock(gate){shutdown=true;pending=false;end.Set();wake.Set();}
+  Log("STOP");
+ }
  static void Main(){ServiceBase.Run(new Link());}
 }

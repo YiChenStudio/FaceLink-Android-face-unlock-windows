@@ -287,7 +287,7 @@ function Set-BootLogin([bool]$Enable) {
     if((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name").ImagePath -ne $quoted){throw 'Unexpected service path'}
     & $sc sidtype $name unrestricted
     if($LASTEXITCODE){throw 'Failed to enable service SID'}
-    & $sc description $name 'FaceLink Bluetooth face check before first sign-in. Exits on login or timeout.'
+    & $sc description $name 'FaceLink Bluetooth sign-in at startup and after local sign-out. Idle during desktop use.'
     if($LASTEXITCODE){throw 'Failed to set service description'}
     $log=Join-Path $Root 'events.log'
     if(!(Test-Path -LiteralPath $log)){New-Item -ItemType File -Path $log|Out-Null}
@@ -296,7 +296,7 @@ function Set-BootLogin([bool]$Enable) {
     $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'Read,Write','Allow'))
     Set-Acl -LiteralPath $log -AclObject $acl
     Set-Service -Name $name -StartupType Automatic
-    Say '[OK] FaceLinkBoot 已启用，下次重启时生效。' 'Green'
+    Say '[OK] 开机和注销后人脸登录已启用，下次重启时生效。' 'Green'
 }
 
 if ($Check) { Show-Check; exit 0 }
@@ -463,7 +463,7 @@ if ($sac -eq 1) { Say '提示: Smart App Control 处于开启状态，可能拦�
 Say ''
 Say '安装完成。' 'Green'
 Say '下一步：' 'Cyan'
-Say '  1. 无需重启：按 Win+L 锁屏时系统会按需启动 LogonUI 并加载 FaceLinkCP.dll（若锁屏未出现 FaceLink 选项，重启一次）。'
+Say '  1. 按 Win+L 锁屏时系统会按需启动 LogonUI 并加载 FaceLinkCP.dll（若锁屏未出现 FaceLink 选项，重启一次）。'
 Say '  2. 确认托盘里 FaceLinkWatch 正在运行且已连接手机蓝牙（如未连接，先确保手机已与电脑蓝牙配对并打开 FaceLink App）。'
 Say '  3. 锁屏 5 秒后移动鼠标/按键 -> 手机人脸识别 -> 通过后自动解锁；不触发人脸时照常输 PIN。'
 Say '  如遇锁屏无法解锁：仍可点“登录选项”用 PIN/密码登录；进入桌面后可从 Windows 已安装的应用中卸载。' 'Gray'

@@ -10,7 +10,7 @@ I tested **the full flow from a locked desktop to automatic unlock** on my Windo
 
 ## Getting started
 
-[Download the Windows and Android installers · v0.7.8 prerelease](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.8)
+[Download the Windows and Android installers · v0.7.9 prerelease](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.9)
 
 I tested my personal build end to end. The public build uses a separate Android package and a new pairing flow. It still needs a full test on a fresh Windows and Android setup.
 
@@ -34,13 +34,17 @@ Press **Win + L**, wait **5 seconds**, then move the mouse or press Space and lo
 
 If the first round fails, wait **3 seconds** after the failure alert ends, then move the mouse or press a key to start one more round. If that fails too, sign in with your PIN or password.
 
-### 4. Sign in after a restart (optional in 0.7.8)
+### 4. Sign in after restarting or signing out
 
-Select the third Windows installer option **开机首次登录时自动识别人脸** to enable face sign-in at startup. It is off by default and separate from launching the tray app. Check that your PIN works first. Leave the Bluetooth service running on the phone and face its camera when the Windows sign-in screen appears.
+Select **开机和注销后人脸登录** (option 3) in the Windows installer. This optional service is off by default. Keep the tray startup option enabled for everyday screen locks. Confirm that your PIN works and leave the phone’s Bluetooth service running. Restart Windows once after installation.
 
-No mouse movement is required. After a missed match, adjust your position. FaceLink waits **3 seconds** before trying again, for up to **3 rounds** in total. Each round uses a fresh challenge. Invalid signatures, verification timeouts and rejected submissions stop the process. You can use your PIN at any time.
+- **Restart** — Look at the phone when the sign-in screen appears. FaceLink starts automatically.
+- **Sign out** — FaceLink waits for fresh input so you can leave the desk without immediately signing back in. Wait at least **6 seconds** after signing out, then move the mouse or press Space and look at the phone. The first 5 seconds of input are ignored.
+- **Win + L** — The tray app handles screen locks as described above.
 
-FaceLinkBoot runs as LocalService for up to 90 seconds. The tray app handles later screen locks. Startup diagnostics go to events.log in the installation folder. Uninstalling removes the service. In one personal-build test, the first two rounds missed and the third signed me in.
+After a missed match at startup or after sign-out, FaceLink waits **3 seconds** before retrying, for up to **3 rounds** total. Each round uses a fresh signed challenge. Invalid signatures, verification timeouts or a rejected submission stop the attempt. You can use your PIN at any time.
+
+FaceLinkBoot runs as LocalService and stays idle during desktop use. After sign-out, the sign-in component reports only whether it saw recent input. It records no keys or mouse coordinates. Service events go to events.log in the installation folder. Uninstalling removes the service and its log.
 
 ## Before you install
 
@@ -50,7 +54,7 @@ FaceLinkBoot runs as LocalService for up to 90 seconds. The tray app handles lat
 
 ### Pair again or uninstall
 
-If you replace the phone or reinstall the app and its key changes, quit the tray app and run the same Windows installer again to bind the new certificate and confirm your account.
+If the phone key changes, quit the tray app and run the same Windows installer again. Re-select option 3 if you use it, bind the new certificate and restart Windows.
 
 To remove FaceLink, sign in with your usual PIN or password under **Sign-in options**, uninstall FaceLink in **Settings → Apps**, and restart the PC. This removes the Windows sign-in component, account configuration, and saved password. Delete the face template separately in the phone app.
 
@@ -105,4 +109,4 @@ This release uses `FACELINK-LAB-2`. Version 0.8 adds a liveness score and uses a
 
 Public builds include no preset accounts, Bluetooth addresses, paired device certificates, face templates, logs, or private keys. Installers are available through GitHub Releases. The Android APK includes OpenCV 4.10.0 and the YuNet and SFace models. See [notices](notices) for third-party licenses.
 
-Version 0.7.8 passed compilation, component self-tests, and package inspection. End-to-end installation and unlocking on fresh devices remain unverified.
+Version 0.7.9 passed compilation, component self-tests, and package inspection. End-to-end installation and unlocking on fresh devices remain unverified.
