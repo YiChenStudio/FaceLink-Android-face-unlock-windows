@@ -46,15 +46,17 @@ If you replace the phone or reinstall the app and its key changes, quit the tray
 
 To remove FaceLink, sign in with your usual PIN or password under **Sign-in options**, uninstall FaceLink in **Settings → Apps**, and restart the PC. This removes the Windows sign-in component, account configuration, and saved password. Delete the face template separately in the phone app.
 
-## Android 0.7.5 · Faster recognition
+## Android 0.7.7 · Faster camera startup
 
-**Fast capture** (快速取帧) is on by default. The phone keeps automatic exposure enabled and checks brightness in the center of the image. If brightness stabilizes, matching can start as early as frame 4. Otherwise it waits up to frame 10. Enrollment still uses frame 10.
+Fast capture and first-frame acceleration are always on for local and Bluetooth verification. The two switches have been removed. You can still turn vibration on or off.
 
-The app preloads the models when an enrolled template exists, tries the last successful rotation first, and returns the result while the camera shuts down. Fast mode shortens the retry interval from 450 to 260 ms. Turn it off to restore the original frame timing and retry interval. The match threshold and signature checks are unchanged.
+- **Camera startup.** FaceLink requests the first frame before starting the preview and prefers 1280 × 720 on compatible 16:9 cameras. If early registration fails, it requests a frame after preview starts.
+- **Exposure.** Matching can start as early as frame 4 if brightness stabilizes. Otherwise the app waits up to frame 10. Enrollment still uses frame 10.
+- **Recognition.** The app preloads the models when a template exists, tries the last successful rotation first, and returns results while the camera shuts down. The retry interval is 260 ms. The match threshold and signature checks are unchanged.
 
-On my MIX 2S, the personal build returned local results in a median of 1.01 seconds across three successful tests. One lock-screen test took 1.96 seconds from mouse input to Windows unlocking. These figures are from my setup, not a benchmark of the public build.
+On my MIX 2S, one screen-off test with my personal 0.7.6 build took 484 ms to receive the first frame and 1.37 seconds from mouse input to Windows unlocking. One local match on 0.7.7 took 0.90 seconds. These are individual measurements on my device. The public build still needs end-to-end testing.
 
-See [ExposureGate.java](ExposureGate.java) and [ExposureGateTest.java](ExposureGateTest.java). The source on this branch is newer than the v0.7.3 downloads linked above.
+See [ExposureGate.java](ExposureGate.java) and [ExposureGateTest.java](ExposureGateTest.java). The downloads above are still the v0.7.3 prerelease.
 
 ## Changes in 0.7.2
 

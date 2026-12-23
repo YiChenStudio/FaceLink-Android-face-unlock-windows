@@ -99,8 +99,11 @@ public class Probe extends Service {
    Camera cam;SurfaceTexture surface;
    int attempts,frames;
    final ExposureGate gate=new ExposureGate();
-   final boolean fast=getSharedPreferences("ui",0).getBoolean("fast",true);
-   long openMs,firstMs,readyMs,inferMs;
+   final boolean fast=cmd=='V';
+
+   boolean early;
+   int width,height;
+   long openMs,configMs,startMs,firstMs,readyMs,inferMs;
    Camera.PreviewCallback callback;
    final Runnable requestFrame=()->{
     if(done.isDone()||cam==null)return;
@@ -108,6 +111,29 @@ public class Probe extends Service {
     try{cam.setOneShotPreviewCallback(callback);}
     catch(RuntimeException e){finish("ERROR CAMERA");}
    };
+   // Some drivers ignore a callback registered before preview starts.
+   final Runnable firstFrameFallback=()->{
+    if(!done.isDone()&&cam!=null&&frames==0){
+     android.util.Log.i("FLPerf","retry first callback");
+     requestFrame.run();
+    }
+   };
+   Camera.Size configurePreview(){
+    Camera.Parameters params=cam.getParameters();
+    Camera.Size initial=params.getPreviewSize();
+    if(fast && initial.width>1280 && initial.width*9==initial.height*16){
+     List<Camera.Size> supported=params.getSupportedPreviewSizes();
+     if(supported!=null)for(Camera.Size candidate:supported){
+      if(candidate.width!=1280||candidate.height!=720)continue;
+      try{
+       params.setPreviewSize(1280,720);
+       cam.setParameters(params);
+      }catch(RuntimeException e){android.util.Log.w("FaceLink","720p unavailable, keeping driver settings",e);}
+      return cam.getParameters().getPreviewSize();
+     }
+    }
+    return initial;
+   }
    void closeCamera(){
     Camera c=cam;
     cam=null;
@@ -120,10 +146,11 @@ public class Probe extends Service {
     if(done.isDone())return;
     h.removeCallbacks(this);
     h.removeCallbacks(requestFrame);
+    h.removeCallbacks(firstFrameFallback);
     // All camera operations, including the next open, stay serialized on h.
     // Only the caller doing feedback/signing may proceed while teardown runs.
     long end=SystemClock.elapsedRealtime();
-    boolean overlap=cmd=='V'&&fast&&!stopped;
+    boolean overlap=fast&&!stopped;
     try{
      if(overlap)done.complete(r+" "+(end-t)+"ms");
     }finally{
@@ -134,7 +161,7 @@ public class Probe extends Service {
     long response=(overlap?end:closed)-t;
     if(!overlap)done.complete(r+" "+response+"ms");
     android.util.Log.i("FaceLink","capture finished attempts="+attempts+" status="+r.split(" ")[0]);
-    android.util.Log.i("FLPerf","fast="+fast+" openMs="+openMs+" firstMs="+firstMs+" readyMs="+readyMs+" frames="+frames+" attempts="+attempts+" inferMs="+inferMs+" replyMs="+response+" cleanupMs="+(closed-end));
+    android.util.Log.i("FLPerf","size="+width+"x"+height+" early="+early+" configMs="+configMs+" startMs="+startMs+" fast="+fast+" openMs="+openMs+" firstMs="+firstMs+" readyMs="+readyMs+" frames="+frames+" attempts="+attempts+" inferMs="+inferMs+" replyMs="+response+" cleanupMs="+(closed-end));
    }
    boolean started;
    public void run(){
@@ -148,16 +175,20 @@ public class Probe extends Service {
      if(cam==null){finish("NO_FRONT");return;}
      openMs=SystemClock.elapsedRealtime()-t;
      surface=new SurfaceTexture(false);cam.setPreviewTexture(surface);
-     Camera.Size size=cam.getParameters().getPreviewSize();
+     Camera.Size size=configurePreview();
+     width=size.width;height=size.height;
+     configMs=SystemClock.elapsedRealtime()-t;
      callback=(data,c)->{
       if(done.isDone()||c!=cam)return;
       if(stopped){finish("STOPPED");return;}
       long now=SystemClock.elapsedRealtime();
       if(cmd=='V' && now-t>=VerifyRetry.LIMIT_MS){finish("TIMEOUT");return;}
 
+      h.removeCallbacks(firstFrameFallback);
+      if(data==null||data.length<(long)width*height*3/2){finish("EMPTY");return;}
       if(attempts==0){
        if(++frames==1)firstMs=now-t;
-       if(cmd!='C' && !(fast&&cmd=='V'?gate.ready(data,size.width,size.height):frames>=10)){
+       if(cmd!='C' && !(fast?gate.ready(data,size.width,size.height):frames>=10)){
         requestFrame.run();return;
        }
        readyMs=now-t;
@@ -184,7 +215,15 @@ public class Probe extends Service {
       }
       finish(data!=null&&data.length>0?"FRAME_OK "+size.width+"x"+size.height:"EMPTY");
      };
-     cam.startPreview();requestFrame.run();h.postDelayed(this,cmd=='V'?VerifyRetry.LIMIT_MS:4000);
+     if(fast){
+      try{cam.setOneShotPreviewCallback(callback);early=true;}
+      catch(RuntimeException e){android.util.Log.w("FaceLink","using late callback",e);}
+     }
+     cam.startPreview();
+     startMs=SystemClock.elapsedRealtime()-t;
+     if(early)h.postDelayed(firstFrameFallback,1200);
+     else requestFrame.run();
+     if(!done.isDone())h.postDelayed(this,cmd=='V'?Math.max(0,VerifyRetry.LIMIT_MS-startMs):4000);
     }catch(Exception e){finish("ERROR "+e);}
    }
   });

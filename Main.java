@@ -20,7 +20,7 @@ public class Main extends Activity {
   super.onCreate(b);deleteFile("model_1.onnx");deleteFile("model_2.onnx");
   ScrollView scroll=new ScrollView(this);box=new LinearLayout(this);box.setOrientation(1);
   box.setPadding(dp(22),dp(24),dp(22),dp(24));scroll.addView(box);setContentView(scroll);
-  label("FaceLink   /   0.7.5",28,0xff142c47);
+  label("FaceLink   /   0.7.7",28,0xff142c47);
   label("蓝牙 · 离线人脸比对",16,0xff00736a);
   TextView fingerprint=label("正在准备设备签名…",14,0xff00736a);
   new Thread(()->{
@@ -40,11 +40,6 @@ public class Main extends Activity {
   label("请单人正对前摄，保持光线均匀，距离约 40–60 厘米。点击录入后保持不动。",15,0xff495968);
   enroll=button("录入本人人脸",v->request("enroll"));
   verify=button("本机比对（最多 4 次）",v->request("verify"));
-  CheckBox fast=new CheckBox(this);
-  fast.setText("快速取帧 · 亮度稳定后提前比对");
-  fast.setChecked(getSharedPreferences("ui",0).getBoolean("fast",true));
-  fast.setOnCheckedChangeListener((v,on)->getSharedPreferences("ui",0).edit().putBoolean("fast",on).apply());
-  box.addView(fast);
   CheckBox vibration=new CheckBox(this);
   vibration.setText("蓝牙比对振动 · 成功两短，失败一长");
   vibration.setChecked(getSharedPreferences("ui",0).getBoolean("vibrate",true));
