@@ -10,7 +10,7 @@ I tested **the full flow from a locked desktop to automatic unlock** on my Windo
 
 ## Getting started
 
-[Download the Windows and Android installers · v0.7.3 prerelease](https://github.com/YiChenStudio/FaceLink-0.7/releases/tag/v0.7.3)
+[Download the Windows and Android installers · v0.7.3 prerelease](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.3)
 
 I tested my personal build end to end. The public build uses a separate Android package and a new pairing flow. It still needs a full test on a fresh Windows and Android setup.
 
@@ -45,6 +45,16 @@ If the first round fails, wait **3 seconds** after the failure alert ends, then 
 If you replace the phone or reinstall the app and its key changes, quit the tray app and run the same Windows installer again to bind the new certificate and confirm your account.
 
 To remove FaceLink, sign in with your usual PIN or password under **Sign-in options**, uninstall FaceLink in **Settings → Apps**, and restart the PC. This removes the Windows sign-in component, account configuration, and saved password. Delete the face template separately in the phone app.
+
+## Android 0.7.5 · Faster recognition
+
+**Fast capture** (快速取帧) is on by default. The phone keeps automatic exposure enabled and checks brightness in the center of the image. If brightness stabilizes, matching can start as early as frame 4. Otherwise it waits up to frame 10. Enrollment still uses frame 10.
+
+The app preloads the models when an enrolled template exists, tries the last successful rotation first, and returns the result while the camera shuts down. Fast mode shortens the retry interval from 450 to 260 ms. Turn it off to restore the original frame timing and retry interval. The match threshold and signature checks are unchanged.
+
+On my MIX 2S, the personal build returned local results in a median of 1.01 seconds across three successful tests. One lock-screen test took 1.96 seconds from mouse input to Windows unlocking. These figures are from my setup, not a benchmark of the public build.
+
+See [ExposureGate.java](ExposureGate.java) and [ExposureGateTest.java](ExposureGateTest.java). The source on this branch is newer than the v0.7.3 downloads linked above.
 
 ## Changes in 0.7.2
 

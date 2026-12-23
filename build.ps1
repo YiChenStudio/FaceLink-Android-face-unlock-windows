@@ -14,7 +14,7 @@ if($env:FACELINK_SIGNING_KEY){
  $passArg="env:FACELINK_SIGNING_PASSWORD"
 }else{$signingKey="tools/test.jks";$passArg="pass:android"}
 if(!(Test-Path $signingKey)){keytool -genkeypair -keystore tools/test.jks -storepass android -keypass android -alias test -keyalg RSA -dname CN=FaceLinkTest -validity 3650; Check-Build}
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar;$bt/core-lambda-stubs.jar" -d "$outDir/classes" -cp tools/classes.jar Main.java Probe.java Faces.java DeviceProof.java
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar;$bt/core-lambda-stubs.jar" -d "$outDir/classes" -cp tools/classes.jar Main.java Probe.java Faces.java DeviceProof.java ExposureGate.java
 Check-Build
 jar cf tools/input.jar -C "$outDir/classes" .
 & "$bt/d8.bat" --lib $jar --min-api 26 --output "$outDir/dex" tools/input.jar tools/classes.jar

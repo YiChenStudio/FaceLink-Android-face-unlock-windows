@@ -24,6 +24,9 @@ public class Probe extends Service {
   startForeground(1,new Notification.Builder(this,"test").setContentTitle("FaceLink 正在等待蓝牙测试").setSmallIcon(android.R.drawable.ic_menu_camera).build());
   worker.start();h=new Handler(worker.getLooper());
   new Thread(this::listen).start();
+  if(Faces.template(this).exists())new Thread(()->{
+   try{Faces.prepare(this);}catch(Exception|LinkageError e){android.util.Log.w("FaceLink","model preload",e);}
+  },"model-load").start();
  }
  public int onStartCommand(android.content.Intent i,int f,int id){  String a=i==null?"":i.getAction();
   if("enroll".equals(a)||"verify".equals(a))new Thread(()->capture("enroll".equals(a)?'E':'V')).start();
@@ -50,7 +53,9 @@ public class Probe extends Service {
         byte[] nonce=new byte[32];
         new DataInputStream(in).readFully(nonce);
         String value=mode+" "+remoteVerify();
+        long signStart=SystemClock.elapsedRealtime();
         String proof=DeviceProof.sign(nonce,value);
+        android.util.Log.i("FLPerf","signMs="+(SystemClock.elapsedRealtime()-signStart));
         report(value);
         b.getOutputStream().write((proof+"\n").getBytes("UTF-8"));
         continue;
@@ -93,6 +98,9 @@ public class Probe extends Service {
   h.post(new Runnable(){
    Camera cam;SurfaceTexture surface;
    int attempts,frames;
+   final ExposureGate gate=new ExposureGate();
+   final boolean fast=getSharedPreferences("ui",0).getBoolean("fast",true);
+   long openMs,firstMs,readyMs,inferMs;
    Camera.PreviewCallback callback;
    final Runnable requestFrame=()->{
     if(done.isDone()||cam==null)return;
@@ -112,10 +120,21 @@ public class Probe extends Service {
     if(done.isDone())return;
     h.removeCallbacks(this);
     h.removeCallbacks(requestFrame);
-    closeCamera();
-    if(surface!=null)surface.release();
+    // All camera operations, including the next open, stay serialized on h.
+    // Only the caller doing feedback/signing may proceed while teardown runs.
+    long end=SystemClock.elapsedRealtime();
+    boolean overlap=cmd=='V'&&fast&&!stopped;
+    try{
+     if(overlap)done.complete(r+" "+(end-t)+"ms");
+    }finally{
+     closeCamera();
+     if(surface!=null)surface.release();
+    }
+    long closed=SystemClock.elapsedRealtime();
+    long response=(overlap?end:closed)-t;
+    if(!overlap)done.complete(r+" "+response+"ms");
     android.util.Log.i("FaceLink","capture finished attempts="+attempts+" status="+r.split(" ")[0]);
-    done.complete(r+" "+(SystemClock.elapsedRealtime()-t)+"ms");
+    android.util.Log.i("FLPerf","fast="+fast+" openMs="+openMs+" firstMs="+firstMs+" readyMs="+readyMs+" frames="+frames+" attempts="+attempts+" inferMs="+inferMs+" replyMs="+response+" cleanupMs="+(closed-end));
    }
    boolean started;
    public void run(){
@@ -127,6 +146,7 @@ public class Probe extends Service {
       if(info.facing==1){cam=Camera.open(i);break;}
      }
      if(cam==null){finish("NO_FRONT");return;}
+     openMs=SystemClock.elapsedRealtime()-t;
      surface=new SurfaceTexture(false);cam.setPreviewTexture(surface);
      Camera.Size size=cam.getParameters().getPreviewSize();
      callback=(data,c)->{
@@ -135,7 +155,13 @@ public class Probe extends Service {
       long now=SystemClock.elapsedRealtime();
       if(cmd=='V' && now-t>=VerifyRetry.LIMIT_MS){finish("TIMEOUT");return;}
 
-      if(cmd!='C' && ++frames<10){requestFrame.run();return;}
+      if(attempts==0){
+       if(++frames==1)firstMs=now-t;
+       if(cmd!='C' && !(fast&&cmd=='V'?gate.ready(data,size.width,size.height):frames>=10)){
+        requestFrame.run();return;
+       }
+       readyMs=now-t;
+      }
       ++attempts;
 
       if(cmd!='C'){
@@ -144,10 +170,11 @@ public class Probe extends Service {
         if(cmd=='E' && getSystemService(KeyguardManager.class).isKeyguardLocked()){finish("LOCKED");return;}
         String result=Faces.run(Probe.this,data,size.width,size.height,info.orientation,cmd=='E');
         long end=SystemClock.elapsedRealtime();
+        inferMs+=end-now;
         if(stopped){finish("STOPPED");return;}
         if(cmd=='V' && end-t>=VerifyRetry.LIMIT_MS){finish("TIMEOUT");return;}
         if(VerifyRetry.again(cmd,result,attempts,end-t)){
-         h.postDelayed(requestFrame,VerifyRetry.DELAY_MS);
+         h.postDelayed(requestFrame,fast?260:VerifyRetry.DELAY_MS);
          last=VerifyRetry.hint(result)+"，准备第 "+(attempts+1)+"/"+VerifyRetry.MAX+" 次比对";
          return;
         }

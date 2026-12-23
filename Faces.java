@@ -45,20 +45,26 @@ final class Faces {
   try(FileOutputStream out=new FileOutputStream(tmp)){out.write(enc.getIV());out.write(enc.doFinal(b.array()));}
   if(!tmp.renameTo(template(c)))throw new IOException();
  }
- static synchronized String run(Context c,byte[] data,int w,int h,int angle,boolean enroll)throws Exception{
-  if(enroll==template(c).exists())return enroll?"ALREADY_ENROLLED":"NO_TEMPLATE";
+ private static int preferred;
+ static synchronized void prepare(Context c)throws Exception{
   if(recognizer==null){
    System.loadLibrary("opencv_java4");
    Core.setNumThreads(2);
    detector=FaceDetectorYN.create(model(c,"face_detection_yunet_2023mar.onnx"),"",new Size(320,320),0.82f,0.3f,100);
    recognizer=FaceRecognizerSF.create(model(c,"face_recognition_sface_2021dec.onnx"),"");
   }
+ }
+ static synchronized String run(Context c,byte[] data,int w,int h,int angle,boolean enroll)throws Exception{
+  if(enroll==template(c).exists())return enroll?"ALREADY_ENROLLED":"NO_TEMPLATE";
+  prepare(c);
   Mat raw=new Mat(h+h/2,w,CvType.CV_8UC1),bgr=new Mat(),small=new Mat(),img=new Mat(),faces=new Mat(),aligned=new Mat(),feat=new Mat();
   try{
    raw.put(0,0,data);Imgproc.cvtColor(raw,bgr,Imgproc.COLOR_YUV2BGR_NV21);
    double scale=640.0/Math.max(w,h);
    Imgproc.resize(bgr,small,new Size(Math.round(w*scale),Math.round(h*scale)));
-   for(int offset:new int[]{0,180,90,270}){
+   int[] order={0,180,90,270};
+   if(!enroll)for(int i=1;i<4;i++)if(order[i]==preferred){order[i]=0;order[0]=preferred;break;}
+   for(int offset:order){
     int a=(angle+offset)%360;
     if(a==0)small.copyTo(img);else Core.rotate(small,img,a==90?0:a==180?1:2);
     detector.setInputSize(img.size());detector.detect(img,faces);
@@ -84,14 +90,10 @@ final class Faces {
     dec.init(Cipher.DECRYPT_MODE,store().getKey(KEY,null),new GCMParameterSpec(128,iv));
     ByteBuffer b=ByteBuffer.wrap(dec.doFinal(ciphertext));
     double score=0;for(float v:x)score+=v*b.getFloat();
+    if(score>=0.50)preferred=offset;
     return String.format(Locale.US,"%s %.3f",score>=0.50?"MATCH":"REJECT",score);
    }
    return "NO_FACE";
   }finally{for(Mat m:new Mat[]{raw,bgr,small,img,faces,aligned,feat})m.release();}
  }
 }
-
-
-
-
-
