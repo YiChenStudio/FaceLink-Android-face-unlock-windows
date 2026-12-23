@@ -1,6 +1,6 @@
 ﻿; FaceLink 0.7 Windows 安装包（NSIS 3 + MUI2，Unicode）
 ; 用法：makensis.exe installer\FaceLink.nsi
-; 产物：dist\FaceLink-0.7.3-Windows-x64-Setup.exe
+; 产物：dist\FaceLink-0.7.8-Windows-x64-Setup.exe
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -8,29 +8,30 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 
 !define APPNAME "FaceLink 人脸解锁"
-!define APPVER "0.7.3"
+!define APPVER "0.7.8"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FaceLink07"
 
 Name "${APPNAME} ${APPVER}"
-OutFile "..\dist\FaceLink-0.7.3-Windows-x64-Setup.exe"
+OutFile "..\dist\FaceLink-0.7.8-Windows-x64-Setup.exe"
 InstallDir "$PROGRAMFILES64\FaceLink07"
 RequestExecutionLevel admin
 BrandingText "FaceLink 0.7 · 无人脸活体检测，仅限实验环境"
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "0.7.3.0"
+VIProductVersion "0.7.8.0"
 VIAddVersionKey "ProductName" "FaceLink"
 VIAddVersionKey "FileDescription" "FaceLink Windows 人脸解锁安装程序"
-VIAddVersionKey "FileVersion" "0.7.3"
-VIAddVersionKey "ProductVersion" "0.7.3"
+VIAddVersionKey "FileVersion" "0.7.8"
+VIAddVersionKey "ProductVersion" "0.7.8"
 VIAddVersionKey "LegalCopyright" "FaceLink Lab"
 
 Var AutoStartArg
+Var BootArg
 
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装 ${APPNAME} ${APPVER}"
-!define MUI_WELCOMEPAGE_TEXT "仅供隔离测试环境使用。此版本没有活体检测，照片或视频可能解锁电脑。请保留可用的 PIN 或密码登录方式。$\r$\n$\r$\n请先配对手机，在安卓端选择电脑、录入人脸，并把导出的公开证书复制到电脑。$\r$\n$\r$\n安装时需核对手机指纹，填写手机蓝牙地址，手动输入当前 Windows 账户和密码。密码由本机 DPAPI 加密保存，供人脸匹配后自动提交。安装将注册 Windows 登录组件，可选登录时启动监听器。$\r$\n$\r$\n继续表示同意上述更改。请勿使用其他管理员账户代为安装。"
+!define MUI_WELCOMEPAGE_TEXT "仅供隔离测试环境使用。此版本没有活体检测，照片或视频可能解锁电脑。请保留可用的 PIN 或密码登录方式。$\r$\n$\r$\n请先配对手机，在安卓端选择电脑、录入人脸，并把导出的公开证书复制到电脑。$\r$\n$\r$\n安装时需核对手机指纹，填写手机蓝牙地址，手动输入当前 Windows 账户和密码。密码由本机 DPAPI 加密保存，供人脸匹配后自动提交。安装将注册 Windows 登录组件，可选登录后启动监听器，也可单独选择首次登录服务。该服务在开机时自动请求人脸比对，最多 3 轮。$\r$\n$\r$\n继续表示同意上述更改。请勿使用其他管理员账户代为安装。"
 !insertmacro MUI_PAGE_WELCOME
 
 !insertmacro MUI_PAGE_COMPONENTS
@@ -67,7 +68,7 @@ Function un.onInit
   SetRegView 64
   SetShellVarContext all
   StrCpy $INSTDIR "$PROGRAMFILES64\FaceLink07"
-  MessageBox MB_YESNO|MB_ICONQUESTION "确定要卸载 ${APPNAME} 吗？$\r$\n$\r$\n将移除锁屏凭据提供程序、保存的密码、计划任务、自启配置和程序文件。$\r$\n原有的 PIN / 密码登录方式不受影响。" IDYES +2
+  MessageBox MB_YESNO|MB_ICONQUESTION "确定要卸载 ${APPNAME} 吗？$\r$\n$\r$\n将移除首次登录服务、锁屏凭据提供程序、保存的密码、计划任务、自启配置和程序文件。$\r$\n原有的 PIN / 密码登录方式不受影响。" IDYES +2
   Abort
 FunctionEnd
 
@@ -79,9 +80,10 @@ Section "1. FaceLink 锁屏解锁组件（必需）" SecCore
   File "..\FaceLink.exe"
   File "..\FaceLinkPair.exe"
   File "..\FaceLinkWatch.exe"
+  File "..\BootLogin\FaceLinkBoot.exe"
   File "..\Start.cmd"
   File "..\README.md"
-  File /oname=使用说明.txt "..\README.md"
+  File /oname=使用说明.txt "..\README.zh-CN.md"
   SetOutPath "$INSTDIR\CredentialProvider"
   File "..\CredentialProvider\FaceLinkCP.dll"
   SetOutPath "$INSTDIR\setup"
@@ -115,6 +117,12 @@ Section "1. FaceLink 锁屏解锁组件（必需）" SecCore
   StrCmp $1 0 +2
     StrCpy $AutoStartArg "-AutoStartWatcher"
 
+  StrCpy $BootArg ""
+  SectionGetFlags 2 $0
+  IntOp $0 $0 & 1
+  StrCmp $0 0 +2
+    StrCpy $BootArg "-BootLogin"
+
   DetailPrint "请绑定手机，核对证书和蓝牙地址。"
   ClearErrors
   ExecWait '"$INSTDIR\FaceLinkPair.exe" --setup' $0
@@ -126,7 +134,7 @@ pair_failed:
 pair_ok:
   DetailPrint "请在本机 PowerShell 窗口手动输入当前账户与密码。"
   ClearErrors
-  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy RemoteSigned -File "$INSTDIR\setup\install.ps1" $AutoStartArg' $0
+  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy RemoteSigned -File "$INSTDIR\setup\install.ps1" $AutoStartArg $BootArg' $0
   IfErrors config_failed
   StrCmp $0 0 config_ok
 config_failed:
@@ -135,11 +143,15 @@ config_failed:
 config_ok:
 SectionEnd
 
-Section "2. 开机自动启动托盘监听器（推荐）" SecAuto
+Section "2. 登录后自动启动托盘监听器（推荐）" SecAuto
   ; 仅作勾选项；实际由 SecCore 读取勾选状态后传递 -AutoStartWatcher 给 install.ps1
 SectionEnd
 
+Section /o "3. 开机首次登录时自动识别人脸（实验性）" SecBoot
+SectionEnd
+
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBoot} "安装 FaceLinkBoot 服务。首次登录前自动比对最多三轮，间隔 3 秒。无活体检测，照片可能解锁电脑。仍可随时用 PIN 登录。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装程序文件并注册 Windows 锁屏凭据提供程序。安装时会弹出 PowerShell 窗口要求输入 Windows 登录密码（不是 PIN）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAuto} "登录 Windows 后自动在托盘启动 FaceLinkWatch，并立即启动一次；不勾选则每次登录后需手动运行 FaceLinkWatch.exe。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
@@ -157,6 +169,8 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\FaceLink"
   Delete "$INSTDIR\FaceLink.exe"
   Delete "$INSTDIR\FaceLinkWatch.exe"
+  Delete "$INSTDIR\FaceLinkBoot.exe"
+  Delete "$INSTDIR\events.log"
   Delete "$INSTDIR\FaceLinkPair.exe"
   Delete "$INSTDIR\Start.cmd"
   Delete "$INSTDIR\README.md"

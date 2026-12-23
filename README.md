@@ -10,7 +10,7 @@ I tested **the full flow from a locked desktop to automatic unlock** on my Windo
 
 ## Getting started
 
-[Download the Windows and Android installers · v0.7.3 prerelease](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.3)
+[Download the Windows and Android installers · v0.7.8 prerelease](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.8)
 
 I tested my personal build end to end. The public build uses a separate Android package and a new pairing flow. It still needs a full test on a fresh Windows and Android setup.
 
@@ -32,13 +32,21 @@ I tested my personal build end to end. The public build uses a separate Android 
 
 Press **Win + L**, wait **5 seconds**, then move the mouse or press Space and look at the phone’s front camera. The phone tries up to four times in one round. Windows unlocks on a successful match.
 
-If the first round fails, wait **3 seconds** after the failure alert ends, then move the mouse or press a key to start one more round. If that fails too, sign in with your PIN or password. The first sign-in after restarting the PC is still manual.
+If the first round fails, wait **3 seconds** after the failure alert ends, then move the mouse or press a key to start one more round. If that fails too, sign in with your PIN or password.
+
+### 4. Sign in after a restart (optional in 0.7.8)
+
+Select the third Windows installer option **开机首次登录时自动识别人脸** to enable face sign-in at startup. It is off by default and separate from launching the tray app. Check that your PIN works first. Leave the Bluetooth service running on the phone and face its camera when the Windows sign-in screen appears.
+
+No mouse movement is required. After a missed match, adjust your position. FaceLink waits **3 seconds** before trying again, for up to **3 rounds** in total. Each round uses a fresh challenge. Invalid signatures, verification timeouts and rejected submissions stop the process. You can use your PIN at any time.
+
+FaceLinkBoot runs as LocalService for up to 90 seconds. The tray app handles later screen locks. Startup diagnostics go to events.log in the installation folder. Uninstalling removes the service. In one personal-build test, the first two rounds missed and the third signed me in.
 
 ## Before you install
 
-- The Windows installer and sign-in DLL are unsigned. Windows security policies may block them. Keep your security protections enabled.
+- The Windows installer, service and sign-in DLL are unsigned. Windows security policies may block them. Keep your security protections enabled.
 - The installer registers a Windows Credential Provider. After a successful match, it submits the saved password to Windows. FaceLink encrypts the password with machine-scoped DPAPI and stores it in `C:\ProgramData\FaceLink`. File access is restricted to administrators and SYSTEM. A local administrator may be able to recover the password.
-- If you used an earlier build, stop its Bluetooth service first. Avoid installing over an older Windows sign-in component. You’ll need to enroll your face and pair the PC again in the public Android app.
+- If you used an earlier build, stop its Bluetooth service first. Uninstall the older Windows component and restart before upgrading. You’ll need to enroll your face and pair the PC again in the public Android app.
 
 ### Pair again or uninstall
 
@@ -56,7 +64,7 @@ Fast capture and first-frame acceleration are always on for local and Bluetooth 
 
 On my MIX 2S, one screen-off test with my personal 0.7.6 build took 484 ms to receive the first frame and 1.37 seconds from mouse input to Windows unlocking. One local match on 0.7.7 took 0.90 seconds. These are individual measurements on my device. The public build still needs end-to-end testing.
 
-See [ExposureGate.java](ExposureGate.java) and [ExposureGateTest.java](ExposureGateTest.java). The downloads above are still the v0.7.3 prerelease.
+See [ExposureGate.java](ExposureGate.java) and [ExposureGateTest.java](ExposureGateTest.java).
 
 ## Changes in 0.7.2
 
@@ -91,10 +99,10 @@ This release uses `FACELINK-LAB-2`. Version 0.8 adds a liveness score and uses a
 
 - **Windows.** Run `./desktop.ps1` in PowerShell 7 on 64-bit Windows to build the manual test utility, tray app, and pairing tool. The script uses the .NET Framework 4.x C# compiler. Native C++ projects also require LLVM-MinGW under `tools/llvm-*/bin`.
 - **Android.** [build.ps1](build.ps1) requires JDK 17, the Android SDK, OpenCV Android’s `classes.jar` and `arm64-v8a` libraries, and the YuNet 2023mar and SFace 2021dec models. Place these dependencies under `tools` as shown in the script. The generated test key is for local development only.
-- **Packaging.** For Windows, run `desktop.ps1` and `CredentialProvider/build.ps1`, create `dist`, then compile `installer/FaceLink.nsi` with NSIS 3. For Android releases, set `FACELINK_SIGNING_KEY` and `FACELINK_SIGNING_PASSWORD` in the build environment. Without them, the script produces a development build.
+- **Packaging.** For Windows, run `desktop.ps1`, `BootLogin/build.ps1` and `CredentialProvider/build.ps1`, create `dist`, then compile `installer/FaceLink.nsi` with NSIS 3. For Android releases, set `FACELINK_SIGNING_KEY` and `FACELINK_SIGNING_PASSWORD` in the build environment. Without them, the script produces a development build.
 
 ## Release contents
 
 Public builds include no preset accounts, Bluetooth addresses, paired device certificates, face templates, logs, or private keys. Installers are available through GitHub Releases. The Android APK includes OpenCV 4.10.0 and the YuNet and SFace models. See [notices](notices) for third-party licenses.
 
-Version 0.7.3 passed compilation, component self-tests, and package inspection. End-to-end installation and unlocking on fresh devices remain unverified.
+Version 0.7.8 passed compilation, component self-tests, and package inspection. End-to-end installation and unlocking on fresh devices remain unverified.

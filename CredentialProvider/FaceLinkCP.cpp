@@ -1131,7 +1131,10 @@ private:
         {
             std::lock_guard<std::mutex> lk(sh_->mu);
             if (sh_->cfg.sid.empty()) return;
-            sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;" + sh_->cfg.sid + L")";
+            // FaceLinkBoot service SID only: read/write bytes and synchronize, no instance creation.
+            sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)"
+                   L"(A;;0x00100083;;;S-1-5-80-3106703864-149116988-1241717647-1242358896-2085679359)"
+                   L"(A;;GRGW;;;" + sh_->cfg.sid + L")";
         }
         PSECURITY_DESCRIPTOR sd = nullptr;
         if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd,

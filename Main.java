@@ -20,7 +20,7 @@ public class Main extends Activity {
   super.onCreate(b);deleteFile("model_1.onnx");deleteFile("model_2.onnx");
   ScrollView scroll=new ScrollView(this);box=new LinearLayout(this);box.setOrientation(1);
   box.setPadding(dp(22),dp(24),dp(22),dp(24));scroll.addView(box);setContentView(scroll);
-  label("FaceLink   /   0.7.7",28,0xff142c47);
+  label("FaceLink   /   0.7.8",28,0xff142c47);
   label("蓝牙 · 离线人脸比对",16,0xff00736a);
   TextView fingerprint=label("正在准备设备签名…",14,0xff00736a);
   new Thread(()->{

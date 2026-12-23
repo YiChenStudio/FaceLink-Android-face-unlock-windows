@@ -25,7 +25,8 @@ param(
     [switch]$Uninstall,
     [switch]$UpdatePassword,
     [switch]$Check,
-    [switch]$AutoStartWatcher
+    [switch]$AutoStartWatcher,
+    [switch]$BootLogin
 )
 
 $ErrorActionPreference = 'Stop'
@@ -254,10 +255,55 @@ function Show-Check {
 }
 
 # ============================================================================
+function Set-BootLogin([bool]$Enable) {
+    $exe=Join-Path $Root 'FaceLinkBoot.exe'
+    $name='FaceLinkBoot'
+    $sc=Join-Path $env:windir 'System32\sc.exe'
+    $svc=Get-CimInstance Win32_Service -Filter "Name='FaceLinkBoot'"
+    $quoted='"'+$exe+'"'
+    if($svc -and ($svc.PathName -ne $quoted -or $svc.StartName -ne 'NT AUTHORITY\LocalService')){
+        throw 'FaceLinkBoot belongs to another installation.'
+    }
+    if(!$Enable -and !$svc){return}
+    if($svc){
+        Set-Service -Name $name -StartupType Disabled
+        if($svc.State -ne 'Stopped'){Stop-Service $name}
+        if(!$Enable){
+            & $sc delete $name
+            if($LASTEXITCODE){throw 'Failed to remove FaceLinkBoot'}
+            return
+        }
+    }
+    if($Root -ne (Join-Path $env:ProgramFiles 'FaceLink07') -or !(Test-Path -LiteralPath $exe -PathType Leaf)){
+        throw 'Use the Windows installer for first sign-in.'
+    }
+    $pin='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{D6886603-9D2F-4EB2-B667-1971041FA96B}'
+    if(!(Test-Path $pin) -or (Get-ItemProperty $pin).Disabled -eq 1){throw 'PIN provider unavailable'}
+    if(!$svc){
+        $line='create FaceLinkBoot binPath= "\"'+$exe+'\"" start= demand obj= "NT AUTHORITY\LocalService"'
+        $proc=Start-Process -FilePath $sc -ArgumentList $line -Wait -PassThru -WindowStyle Hidden
+        if($proc.ExitCode){throw 'Failed to install FaceLinkBoot'}
+    }
+    if((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name").ImagePath -ne $quoted){throw 'Unexpected service path'}
+    & $sc sidtype $name unrestricted
+    if($LASTEXITCODE){throw 'Failed to enable service SID'}
+    & $sc description $name 'FaceLink Bluetooth face check before first sign-in. Exits on login or timeout.'
+    if($LASTEXITCODE){throw 'Failed to set service description'}
+    $log=Join-Path $Root 'events.log'
+    if(!(Test-Path -LiteralPath $log)){New-Item -ItemType File -Path $log|Out-Null}
+    $acl=Get-Acl -LiteralPath $log
+    $sid=[Security.Principal.SecurityIdentifier]::new('S-1-5-80-3106703864-149116988-1241717647-1242358896-2085679359')
+    $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'Read,Write','Allow'))
+    Set-Acl -LiteralPath $log -AclObject $acl
+    Set-Service -Name $name -StartupType Automatic
+    Say '[OK] FaceLinkBoot 已启用，下次重启时生效。' 'Green'
+}
+
 if ($Check) { Show-Check; exit 0 }
 
 if ($Uninstall) {
     if (-not (Test-Admin)) { Die '卸载需要管理员权限。' }
+    Set-BootLogin $false
     Say '移除凭据提供程序注册...' 'Cyan'
     # 若上次登录提供程序被记成了 FaceLink，先恢复为原来的 PIN/密码提供程序
     $savedDef = Get-RegStr $RegKey 'DefaultProvider'
@@ -388,6 +434,7 @@ Say '[OK] 已注册 Credential Provider' 'Green'
 
 
 # 8) 可选：监听器登录自启
+Set-BootLogin ([bool]$BootLogin)
 if ($AutoStartWatcher) {
     if (-not (Test-Path $WatcherExe)) { Say "  [警告] 找不到 $WatcherExe，跳过自启设置" 'Yellow' }
     else {

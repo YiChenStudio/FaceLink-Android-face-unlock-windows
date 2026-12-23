@@ -10,7 +10,7 @@
 
 ## 怎么用
 
-[下载 Windows 和 Android 安装包 · v0.7.3 预发布版](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.3)
+[下载 Windows 和 Android 安装包 · v0.7.8 预发布版](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.8)
 
 实测跑通的是我的个人版本。公开版改用了独立的安卓包名和首次绑定流程，尚未在全新设备上完成端到端验证。
 
@@ -31,13 +31,21 @@
 
 按 **Win + L** 锁屏，等 **5 秒**，再移动鼠标或按一下空格，看向手机前摄。手机每轮最多比对 4 次，成功后电脑自动解锁。
 
-如果第一轮失败，等失败提示结束 **3 秒**，再移动鼠标或按键即可重试一轮。仍然失败时，用原来的 PIN 或密码登录。电脑重启后的首次登录仍需手动完成。
+如果第一轮失败，等失败提示结束 **3 秒**，再移动鼠标或按键即可重试一轮。仍然失败时，用原来的 PIN 或密码登录。
+
+### 4. 开机首次登录（0.7.8 可选功能）
+
+安装 Windows 版时勾选第 3 项「开机首次登录时自动识别人脸」。默认关闭，和登录后的托盘自启动分开设置。先确认原 PIN 可用。重启前打开手机蓝牙服务，将前摄对准自己。
+
+首次登录界面出现后无需移动鼠标。识别未通过时，调整位置并看向镜头。电脑等待 **3 秒**自动重试，含首轮最多 **3 轮**。每轮都使用新的随机挑战。手机签名无效、比对超时或登录组件拒绝结果时停止。随时可用 PIN 登录。
+
+开机服务 FaceLinkBoot 以 LocalService 身份运行，最长 90 秒。进入桌面后由托盘程序负责日常锁屏。开机诊断日志位于安装目录的 events.log。卸载会移除该服务。个人版实测前两轮未通过，第三轮成功登录。
 
 ## 安装前须知
 
-- Windows 安装器和登录 DLL 未做发布者签名，系统策略可能阻止使用。请勿关闭系统防护。
+- Windows 安装器、服务和登录 DLL 未做发布者签名，系统策略可能阻止使用。请勿关闭系统防护。
 - 安装器会注册 Windows Credential Provider。识别成功后，登录组件会自动向 Windows 提交本机保存的密码。密码通过计算机范围的 DPAPI 加密，保存在 C:\ProgramData\FaceLink，访问权限限于管理员和 SYSTEM。拥有本机管理员权限的人可能获取密码。
-- 如果装过旧版，请先停止旧版蓝牙服务，不要直接覆盖旧版 Windows 登录组件。公开版安卓应用需要重新录入人脸并绑定电脑。
+- 如果装过旧版，请先停止旧版蓝牙服务，卸载旧版 Windows 组件并重启，再安装新版。公开版安卓应用需要重新录入人脸并绑定电脑。
 
 ### 重新配置和卸载
 
@@ -53,7 +61,7 @@
 
 我用小米 MIX 2S 测试个人版 0.7.6，某次息屏测试中首帧耗时 484 毫秒，从移动鼠标到 Windows 解锁共用 1.37 秒。个人版 0.7.7 的一次本机比对耗时 0.90 秒。以上均为单次实测，公开版仍需端到端验证。
 
-取帧逻辑和测试见 [ExposureGate.java](ExposureGate.java) 与 [ExposureGateTest.java](ExposureGateTest.java)。上方下载链接仍为 v0.7.3 预发布版。
+取帧逻辑和测试见 [ExposureGate.java](ExposureGate.java) 与 [ExposureGateTest.java](ExposureGateTest.java)。
 
 ## 0.7.2 更新
 
@@ -88,10 +96,10 @@
 
 - **Windows** 在 64 位 Windows 上使用 PowerShell 7 运行 ./desktop.ps1，编译手动测试、托盘和配对工具。脚本使用 .NET Framework 4.x 的 C# 编译器。原生 C++ 项目另需 LLVM-MinGW，工具目录为 tools/llvm-*/bin。
 - **Android** [build.ps1](build.ps1) 使用 JDK 17、Android SDK、OpenCV Android 的 classes.jar 和 arm64-v8a 原生库、YuNet 2023mar 与 SFace 2021dec 模型。依赖按脚本中的 tools 目录结构自行准备。脚本生成的测试签名仅供本地开发。
-- **打包** Windows 安装器使用 NSIS 3，需先运行 desktop.ps1 和 CredentialProvider/build.ps1，创建 dist 目录后编译 installer/FaceLink.nsi。Android 发布构建使用环境变量 FACELINK_SIGNING_KEY 与 FACELINK_SIGNING_PASSWORD 指定私有签名材料。不配置时仅生成开发测试包。
+- **打包** Windows 安装器使用 NSIS 3，需先运行 desktop.ps1、BootLogin/build.ps1 和 CredentialProvider/build.ps1，创建 dist 目录后编译 installer/FaceLink.nsi。Android 发布构建使用环境变量 FACELINK_SIGNING_KEY 与 FACELINK_SIGNING_PASSWORD 指定私有签名材料。不配置时仅生成开发测试包。
 
 ## 发布范围
 
 公开构建不预置账户、蓝牙地址、绑定证书、人脸模板、日志或私钥。公开安装包仅放在 GitHub Releases。第三方组件的许可文件见 [notices](notices)。Android 使用 OpenCV 4.10.0、YuNet 和 SFace，模型随 APK 分发。
 
-0.7.3 完成了源码编译、组件自检和安装包内容检查，尚未在全新 Windows 与 Android 设备上完成端到端安装和解锁测试。
+0.7.8 完成了源码编译、组件自检和安装包内容检查，尚未在全新 Windows 与 Android 设备上完成端到端安装和解锁测试。
