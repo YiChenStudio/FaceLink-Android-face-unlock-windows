@@ -26,7 +26,7 @@ partial class Link{
      string failed=Sign(key,n,text.Replace("MATCH 0.681",miss));
      CheckTest(EvaluateRound(cert,n,failed,900,1)==Decision.Retry);
      CheckTest(EvaluateRound(cert,n,failed,900,2)==Decision.Retry);
-     CheckTest(EvaluateRound(cert,n,failed,900,3)==Decision.Stop);
+     CheckTest(EvaluateRound(cert,n,failed,900,3)==Decision.Exhausted);
      CheckTest(EvaluateRound(cert,n,failed,10001,1)==Decision.Stop);
      try{EvaluateRound(cert,PhoneProof.Challenge(),failed,900,2);CheckTest(false);}
      catch(InvalidDataException){CheckTest(true);}
@@ -36,6 +36,11 @@ partial class Link{
     CheckTest(EvaluateRound(cert,n,valid,500,2)==Decision.Match);
     CheckTest(EvaluateRound(cert,n,valid,500,3)==Decision.Match);
     CheckTest(EvaluateRound(cert,n,valid,500,4)==Decision.Stop);
+    string noFace=Sign(key,n,text.Replace("MATCH 0.681","NO_FACE"));
+    CheckTest(EvaluateRound(cert,n,noFace,10001,3)==Decision.Stop);
+    CheckTest(EvaluateRound(cert,n,Sign(key,n,text.Replace("MATCH 0.681","TIMEOUT")),1000,3)==Decision.Stop);
+    try{EvaluateRound(cert,n,Sign(other,n,text.Replace("MATCH 0.681","NO_FACE")),500,3);CheckTest(false);}
+    catch(InvalidDataException){CheckTest(true);}
     CheckTest(Pass(cert,n,valid,500));
     CheckTest(!Pass(cert,n,valid,10001));
     CheckTest(!Pass(cert,n,valid,-1));
@@ -50,6 +55,15 @@ partial class Link{
     }
    }
   }
+  CheckTest(OfferInputRetry(1,false));
+  CheckTest(!OfferInputRetry(0,false));
+  CheckTest(!OfferInputRetry(uint.MaxValue,false));
+  for(int cycle=0;cycle<100;cycle++)CheckTest(OfferInputRetry(2,false)&&!CanTrigger(2999,"ACTIVE",RetryDelay)&&CanTrigger(4500,"ACTIVE",RetryDelay));
+  CheckTest(!OfferInputRetry(1,true));
+  CheckTest(!CanTrigger(3999,"ACTIVE",RetryDelay));
+  CheckTest(CanTrigger(4000,"ACTIVE",RetryDelay));
+  CheckTest(CanTrigger(600000,"ACTIVE",RetryDelay));
+  CheckTest(!CanTrigger(600000,"IDLE",RetryDelay));
   CheckTest(!CanTrigger(0,"ACTIVE"));
   CheckTest(!CanTrigger(5999,"ACTIVE"));
   CheckTest(CanTrigger(6000,"ACTIVE"));
@@ -69,6 +83,7 @@ partial class Link{
    CheckTest(service.pending&&service.afterLogout&&service.end.WaitOne(0));
    service.HandleChange(SessionChangeReason.SessionLogon,1,1);
    CheckTest(!service.pending&&service.end.WaitOne(0));
+   CheckTest(!OfferInputRetry(1,service.end.WaitOne(0)));
    service.HandleChange(SessionChangeReason.SessionLock,1,1);
    CheckTest(!service.pending);
    service.HandleChange(SessionChangeReason.SessionLogoff,1,1);

@@ -30,11 +30,11 @@ partial class Link : ServiceBase {
  static bool LocalLogout(uint id,uint active,uint previous){
   return id!=0&&id!=uint.MaxValue&&(id==active||id==previous);
  }
- static bool CanTrigger(long age,string reply){
-  return age>=Cooldown+RecentWindow&&reply=="ACTIVE";
+ static bool CanTrigger(long age,string reply,int delay=Cooldown){
+  return age>=delay+RecentWindow&&reply=="ACTIVE";
  }
  const int MaxRounds=3, RetryDelay=3000;
- enum Decision { Stop, Retry, Match }
+ enum Decision { Stop, Retry, Match, Exhausted }
  static readonly System.Text.RegularExpressions.Regex Miss=new System.Text.RegularExpressions.Regex(
   @"\ASCREEN_(?:ON|OFF) (?:LOCKED )?(?:NO_FACE|TOO_FAR|BAD_FRAME|MULTIPLE|REJECT (?:-?0\.[0-9]{3}|-1\.000)) [0-9]{1,5}ms\z");
  [DllImport("kernel32.dll")]static extern ulong GetTickCount64();
@@ -100,17 +100,18 @@ partial class Link : ServiceBase {
   if(number<1||number>MaxRounds||nonce==null||nonce.Length!=32||elapsed<0||elapsed>10000)return Decision.Stop;
   string result=Bridge.Verify(cert,nonce,packet);
   if(LoginProbe.Evaluate(result)=="FACE_ONLY_SIMULATION")return Decision.Match;
-  return number<MaxRounds&&Miss.IsMatch(result)?Decision.Retry:Decision.Stop;
+  if(!Miss.IsMatch(result))return Decision.Stop;
+  return number<MaxRounds?Decision.Retry:Decision.Exhausted;
  }
- bool Attempt(IntPtr socket,uint id,byte[] cert){
+ Decision Attempt(IntPtr socket,uint id,byte[] cert){
   using(var pipe=Client(Pipe)){
 
-   if(!Eligible(id)||!IsConsoleServer(pipe,id)){Log("NO_CONSOLE_PROVIDER");return false;}
+   if(!Eligible(id)||!IsConsoleServer(pipe,id)){Log("NO_CONSOLE_PROVIDER");return Decision.Stop;}
    Bridge.Send(pipe,"CHALLENGE");
    string reply=Bridge.Read(pipe,1500);
-   if(reply=="DENIED"){Log("USER_NOT_READY");return false;}
+   if(reply=="DENIED"){Log("USER_NOT_READY");return Decision.Stop;}
    byte[] nonce=Convert.FromBase64String(reply);
-   if(nonce.Length!=32||!Eligible(id)||round>=MaxRounds)return false;
+   if(nonce.Length!=32||!Eligible(id)||round>=MaxRounds)return Decision.Stop;
    round++;
    var elapsed=Stopwatch.StartNew();
    Log("PHONE_REQUEST "+round+"/"+MaxRounds);
@@ -118,15 +119,15 @@ partial class Link : ServiceBase {
    if(send(socket,b,b.Length,0)!=b.Length)throw new IOException("send failed");
    string packet=ReadLine(socket);
    Decision decision=EvaluateRound(cert,nonce,packet,elapsed.ElapsedMilliseconds,round);
-   if(!Eligible(id)||!IsConsoleServer(pipe,id)||elapsed.ElapsedMilliseconds>10000){Log("STALE");return false;}
-   if(decision==Decision.Retry)return true;
-   if(decision==Decision.Stop){Log("NO_MATCH_OR_TIMEOUT PIN_AVAILABLE");return false;}
+   if(!Eligible(id)||!IsConsoleServer(pipe,id)||elapsed.ElapsedMilliseconds>10000){Log("STALE");return Decision.Stop;}
+   if(decision==Decision.Retry||decision==Decision.Exhausted)return decision;
+   if(decision==Decision.Stop){Log("NO_MATCH_OR_TIMEOUT PIN_AVAILABLE");return Decision.Stop;}
    Bridge.Send(pipe,packet);
    Log(Bridge.Read(pipe,2500)=="OK"?"PROVIDER_ACCEPTED":"PROVIDER_DENIED");
-   return false;
+   return Decision.Stop;
   }
  }
- void RunBoot(){
+ uint RunBoot(){
   try{
    using(var init=new TcpClient()){}
    byte[] cert=File.ReadAllBytes(Path.Combine(Root,"LoginLab","device.cer"));
@@ -144,7 +145,9 @@ partial class Link : ServiceBase {
      if(!Eligible(id))break;
      if(Exchange(s,'K')!="FACELINK-LAB-2"){Log("INCOMPATIBLE");break;}
      if(round==0)firstSession=id;
-     retry=Attempt(s,id,cert);
+     Decision result=Attempt(s,id,cert);
+     if(result==Decision.Exhausted){Log("ROUNDS_EXHAUSTED PIN_AVAILABLE");return id;}
+     retry=result==Decision.Retry;
      if(round>0&&!retry)break;
     }catch(Exception e){
      Log("FAIL "+e.GetType().Name+" "+(e is System.ComponentModel.Win32Exception?((System.ComponentModel.Win32Exception)e).NativeErrorCode:e.HResult));
@@ -155,17 +158,25 @@ partial class Link : ServiceBase {
     if(end.WaitOne(retry?RetryDelay:2000))break;
    }
   }catch(Exception e){Log("ERROR "+e.GetType().Name);}
+  return 0;
 
  }
  // GetLastInputInfo is session-local. Wait an extra second so that the
  // provider's one-second activity window cannot include the logout click.
- bool AwaitInput(){
-  Log("LOGOFF_COOLDOWN");
-  if(end.WaitOne(Cooldown+RecentWindow))return false;
-  Log("LOGOFF_WAIT_INPUT");
+ static bool OfferInputRetry(uint missed,bool cancelled){
+  return !cancelled&&missed!=0&&missed!=uint.MaxValue;
+ }
+ bool AwaitInput(uint expected=0){
+  int delay=expected==0?Cooldown:RetryDelay;
+  string prefix=expected==0?"LOGOFF":"BOOT_RETRY";
+  clock.Restart();
+  Log(prefix+"_COOLDOWN");
+  if(end.WaitOne(delay+RecentWindow))return false;
+  Log(prefix+"_WAIT_INPUT");
   string last="";
   while(!end.WaitOne(0)){
    uint id=WTSGetActiveConsoleSessionId();
+   if(expected!=0&&id!=expected){Log("BOOT_RETRY_SESSION_CHANGED");return false;}
    if(Empty(id)&&LogonScreen(id,0)){
     try{
      using(var pipe=Client(Pipe)){
@@ -175,10 +186,10 @@ partial class Link : ServiceBase {
       string answer=Bridge.Read(pipe,1200);
       // ServeClient disconnects immediately after the final byte is read.
       // Revalidate the previously checked peer against the live console.
-      if(CanTrigger(clock.ElapsedMilliseconds,answer)&&!end.WaitOne(0)){
+      if(CanTrigger(clock.ElapsedMilliseconds,answer,delay)&&!end.WaitOne(0)){
        if(Empty(id)&&LogonScreen(id,pid)){
         target=id;
-        Log("LOGOFF_INPUT session="+id);
+        Log(prefix+"_INPUT session="+id);
         return true;
        }
        if(last!="stale")Log("INPUT_STALE");
@@ -213,7 +224,13 @@ partial class Link : ServiceBase {
     if(logout&&!AwaitInput())continue;
     if(end.WaitOne(0))continue;
     clock.Restart();
-    RunBoot();
+    uint missed=RunBoot();
+    // Each exhausted batch waits for fresh input in the same signed-out console.
+    while(OfferInputRetry(missed,end.WaitOne(0))&&AwaitInput(missed)&&!end.WaitOne(0)){
+     round=0;
+     clock.Restart();
+     missed=RunBoot();
+    }
    }catch(Exception e){Log("CYCLE_ERROR "+e.GetType().Name);}
    finally{Log("IDLE");}
   }
@@ -223,7 +240,7 @@ partial class Link : ServiceBase {
   using(var user=WindowsIdentity.GetCurrent()){
    if(!user.User.IsWellKnown(WellKnownSidType.LocalServiceSid)||!new WindowsPrincipal(user).IsInRole(new SecurityIdentifier(Sid)))throw new UnauthorizedAccessException();
   }
-  Log("START 0.7.9");
+  Log("START 0.7.10");
   console=WTSGetActiveConsoleSessionId();
   pending=GetTickCount64()<=180000&&Process.GetProcessesByName("explorer").Length==0;
   new Thread(Worker){IsBackground=true}.Start();

@@ -10,7 +10,7 @@ I tested **the full flow from a locked desktop to automatic unlock** on my Windo
 
 ## Getting started
 
-[Download the Windows and Android installers · v0.7.9 prerelease](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.9)
+[Download the Windows and Android installers · v0.7.10 prerelease](https://github.com/YiChenStudio/FaceLink-Android-face-unlock-windows/releases/tag/v0.7.10)
 
 I tested my personal build end to end. The public build uses a separate Android package and a new pairing flow. It still needs a full test on a fresh Windows and Android setup.
 
@@ -32,7 +32,7 @@ I tested my personal build end to end. The public build uses a separate Android 
 
 Press **Win + L**, wait **5 seconds**, then move the mouse or press Space and look at the phone’s front camera. The phone tries up to four times in one round. Windows unlocks on a successful match.
 
-If the first round fails, wait **3 seconds** after the failure alert ends, then move the mouse or press a key to start one more round. If that fails too, sign in with your PIN or password.
+After any missed match, wait **3 seconds** after the alert ends, then move the mouse or press Space. You can repeat this as often as needed. Input during the cooldown is ignored.
 
 ### 4. Sign in after restarting or signing out
 
@@ -42,7 +42,7 @@ Select **开机和注销后人脸登录** (option 3) in the Windows installer. T
 - **Sign out** — FaceLink waits for fresh input so you can leave the desk without immediately signing back in. Wait at least **6 seconds** after signing out, then move the mouse or press Space and look at the phone. The first 5 seconds of input are ignored.
 - **Win + L** — The tray app handles screen locks as described above.
 
-After a missed match at startup or after sign-out, FaceLink waits **3 seconds** before retrying, for up to **3 rounds** total. Each round uses a fresh signed challenge. Invalid signatures, verification timeouts or a rejected submission stop the attempt. You can use your PIN at any time.
+After a missed match at startup or after sign-out, FaceLink waits **3 seconds** before retrying, for up to **3 rounds per group**. If all three miss, wait 4 seconds, then move the mouse or press Space to start another group. There is no limit on manually triggered groups. The camera stays idle between groups. Each round uses a fresh signed challenge. Invalid signatures, verification timeouts or a rejected submission stop the attempt. You can use your PIN at any time.
 
 FaceLinkBoot runs as LocalService and stays idle during desktop use. After sign-out, the sign-in component reports only whether it saw recent input. It records no keys or mouse coordinates. Service events go to events.log in the installation folder. Uninstalling removes the service and its log.
 
@@ -74,7 +74,7 @@ See [ExposureGate.java](ExposureGate.java) and [ExposureGateTest.java](ExposureG
 
 - **Android retries.** If the camera sees no face, the face is too far away, the image quality is poor, or the similarity score is too low, FaceLink waits 450 ms before capturing another frame. Each round ends after four attempts or seven seconds, whichever comes first. A match or multiple faces ends the round immediately. Enrollment still uses a single capture.
 - **Camera crash fix.** The app now requests one preview frame at a time. It cancels pending captures, removes the callback, and stops the preview before releasing the camera. This fixes a crash during local verification on the MIX 2S in 0.7.1.
-- **Windows retries.** Mouse or keyboard input can trigger the first round five seconds after locking. After any of the recognition failures above, including multiple faces, fresh input can trigger one more round after a three-second cooldown. Input during the cooldown is ignored. Each lock session allows up to two rounds.
+- **Windows retries.** Mouse or keyboard input can trigger the first round five seconds after locking. After any of the recognition failures above, including multiple faces, fresh input can trigger one more round after a three-second cooldown. Input during the cooldown is ignored. This two-round limit was removed in 0.7.10.
 - **Compatibility.** The Bluetooth protocol, similarity threshold, and signature checks are unchanged. Android handles retries within a round. Windows handles the second round.
 
 See [VerifyRetryTest.java](VerifyRetryTest.java) and [WatchRetryTests.cs](WatchRetryTests.cs) for retry tests.
@@ -109,4 +109,4 @@ This release uses `FACELINK-LAB-2`. Version 0.8 adds a liveness score and uses a
 
 Public builds include no preset accounts, Bluetooth addresses, paired device certificates, face templates, logs, or private keys. Installers are available through GitHub Releases. The Android APK includes OpenCV 4.10.0 and the YuNet and SFace models. See [notices](notices) for third-party licenses.
 
-Version 0.7.9 passed compilation, component self-tests, and package inspection. End-to-end installation and unlocking on fresh devices remain unverified.
+Version 0.7.10 passed compilation, component self-tests, and package inspection. End-to-end installation and unlocking on fresh devices remain unverified.

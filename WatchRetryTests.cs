@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 class WatchRetryTests{
  static int n;
  static void Check(bool ok){if(!ok)throw new Exception("case "+n);n++;}
@@ -12,7 +12,14 @@ class WatchRetryTests{
    gate.Reset();Check(gate.Schedule(miss.Replace("NO_FACE",code),100));
    Check(!gate.Allow("INPUT",99));Check(!gate.Allow("INPUT",3099));
    Check(!gate.Allow("DISPLAY_ON",4100));Check(gate.Allow("INPUT",4200));
-   Check(!gate.Schedule(miss,5000));
+   for(uint i=0;i<100;i++){
+    uint tick=5000+i*5000;
+    Check(gate.Schedule(miss,tick));
+    Check(!gate.Schedule(miss,tick+1));
+    Check(!gate.Allow("INPUT",tick+2999));
+    Check(!gate.Allow("DISPLAY_ON",tick+3100));
+    Check(gate.Allow("INPUT",tick+3500));
+   }
   }
   gate.Reset();Check(gate.Schedule(miss,uint.MaxValue-99));
   Check(!gate.Allow("INPUT",2899));Check(gate.Allow("INPUT",2900));

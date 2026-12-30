@@ -1,6 +1,6 @@
 ﻿; FaceLink 0.7 Windows 安装包（NSIS 3 + MUI2，Unicode）
 ; 用法：makensis.exe installer\FaceLink.nsi
-; 产物：dist\FaceLink-0.7.9-Windows-x64-Setup.exe
+; 产物：dist\FaceLink-0.7.10-Windows-x64-Setup.exe
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -8,22 +8,22 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 
 !define APPNAME "FaceLink 人脸解锁"
-!define APPVER "0.7.9"
+!define APPVER "0.7.10"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FaceLink07"
 
 Name "${APPNAME} ${APPVER}"
-OutFile "..\dist\FaceLink-0.7.9-Windows-x64-Setup.exe"
+OutFile "..\dist\FaceLink-0.7.10-Windows-x64-Setup.exe"
 InstallDir "$PROGRAMFILES64\FaceLink07"
 RequestExecutionLevel admin
 BrandingText "FaceLink 0.7 · 无人脸活体检测，仅限实验环境"
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "0.7.9.0"
+VIProductVersion "0.7.10.0"
 VIAddVersionKey "ProductName" "FaceLink"
 VIAddVersionKey "FileDescription" "FaceLink Windows 人脸解锁安装程序"
-VIAddVersionKey "FileVersion" "0.7.9"
-VIAddVersionKey "ProductVersion" "0.7.9"
+VIAddVersionKey "FileVersion" "0.7.10"
+VIAddVersionKey "ProductVersion" "0.7.10"
 VIAddVersionKey "LegalCopyright" "FaceLink Lab"
 
 Var AutoStartArg
@@ -31,13 +31,13 @@ Var BootArg
 
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装 ${APPNAME} ${APPVER}"
-!define MUI_WELCOMEPAGE_TEXT "仅供隔离测试环境使用。此版本没有活体检测，照片或视频可能解锁电脑。请保留可用的 PIN 或密码登录方式。$\r$\n$\r$\n请先配对手机，在安卓端选择电脑、录入人脸，并把导出的公开证书复制到电脑。$\r$\n$\r$\n安装时需核对手机指纹，填写手机蓝牙地址，手动输入当前 Windows 账户和密码。密码由本机 DPAPI 加密保存，供人脸匹配后自动提交。安装将注册 Windows 登录组件，可选登录后启动监听器，也可单独选择开机和注销后登录服务。该服务常驻，开机时自动识别，注销后等待键鼠操作再识别，最多 3 轮。$\r$\n$\r$\n继续表示同意上述更改。请勿使用其他管理员账户代为安装。"
+!define MUI_WELCOMEPAGE_TEXT "仅供隔离测试环境使用。此版本没有活体检测，照片或视频可能解锁电脑。请保留可用的 PIN 或密码登录方式。$\r$\n$\r$\n请先配对手机，在安卓端选择电脑、录入人脸，并把导出的公开证书复制到电脑。$\r$\n$\r$\n安装时需核对手机指纹，填写手机蓝牙地址，手动输入当前 Windows 账户和密码。密码由本机 DPAPI 加密保存，供人脸匹配后自动提交。安装将注册 Windows 登录组件，可选登录后启动监听器，也可单独选择开机和注销后登录服务。该服务常驻，开机时自动识别，注销后等待键鼠操作再识别，每组最多 3 轮，失败后可反复手动触发。$\r$\n$\r$\n继续表示同意上述更改。请勿使用其他管理员账户代为安装。"
 !insertmacro MUI_PAGE_WELCOME
 
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "FaceLink 安装完成"
-!define MUI_FINISHPAGE_TEXT "请在手机上启动蓝牙服务。确认桌面托盘的 FaceLink 监听器已连接。若没有启用自启动，请从开始菜单运行监听器。$\r$\n$\r$\n锁屏 5 秒后移动鼠标。比对失败时等待 3 秒，再移动鼠标可重试一次。$\r$\n$\r$\n如无法识别，请使用原 PIN 或密码。可从 Windows 已安装的应用中卸载。"
+!define MUI_FINISHPAGE_TEXT "请在手机上启动蓝牙服务。确认桌面托盘的 FaceLink 监听器已连接。若没有启用自启动，请从开始菜单运行监听器。$\r$\n$\r$\n锁屏 5 秒后移动鼠标。比对失败时等待 3 秒，再移动鼠标即可重试，次数不限。$\r$\n$\r$\n如无法识别，请使用原 PIN 或密码。可从 Windows 已安装的应用中卸载。"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -157,7 +157,7 @@ Section /o "3. 开机和注销后人脸登录（实验性）" SecBoot
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecBoot} "安装 FaceLinkBoot 服务。开机自动识别。注销后等 6 秒，再动鼠标或按空格。最多三轮，间隔 3 秒。无活体检测，照片可能解锁电脑。仍可随时用 PIN 登录。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBoot} "安装 FaceLinkBoot 服务。开机自动识别。注销后等 6 秒，再动鼠标或按空格。每组三轮，间隔 3 秒。失败后可手动再次触发。无活体检测，照片可能解锁电脑。仍可随时用 PIN 登录。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装程序文件并注册 Windows 锁屏凭据提供程序。安装时会弹出 PowerShell 窗口要求输入 Windows 登录密码（不是 PIN）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAuto} "登录 Windows 后自动在托盘启动 FaceLinkWatch，并立即启动一次；不勾选则每次登录后需手动运行 FaceLinkWatch.exe。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
